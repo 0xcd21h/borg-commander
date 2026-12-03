@@ -26,6 +26,7 @@ use crate::agent::{Call, Reply};
 mod caller;
 mod clients;
 mod commands;
+mod handshake;
 #[cfg(any(target_os = "linux", test))]
 mod key_agent;
 #[cfg(target_os = "macos")]

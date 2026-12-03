@@ -3,7 +3,9 @@
 
 use std::{path::Path, time::Instant};
 
-use borg_core::{ConcernLevel, ConcernReport, FiguresReport, HostHeard, HostReport, Hosts, ReachReport, host_reports};
+use borg_core::{
+    ConcernLevel, ConcernReport, FiguresReport, HostHeard, HostReport, Hosts, KeyExchange, ReachReport, host_reports,
+};
 use serde_json::json;
 
 use super::Reply;
@@ -78,6 +80,13 @@ fn host_lines(report: &HostReport) -> Vec<String> {
             first.push_str("answering");
             if let Some(ms) = report.round_trip_ms {
                 first.push_str(&format!(" in {ms} ms"));
+            }
+            match report.key_exchange {
+                Some(KeyExchange::PostQuantum) => first.push_str(" over a post-quantum connection"),
+                Some(KeyExchange::Classic) => {
+                    first.push_str(" over a classic connection (its Borg is too old for post-quantum)")
+                }
+                None => {}
             }
         }
         ReachReport::Waiting => first.push_str("no answer yet"),
@@ -287,6 +296,7 @@ mod tests {
             version: Some(env!("CARGO_PKG_VERSION").into()),
             platform: Some("linux / x86_64".into()),
             latency_ms: Some(38),
+            exchange: Some(KeyExchange::PostQuantum),
             ..Default::default()
         };
         let seen = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
@@ -294,7 +304,11 @@ mod tests {
         hosts.answer("web-01", HostHeard::Answered(Box::new(answered)), now);
         hosts.answer("db", HostHeard::Offline, now);
         let older = HostReply {
-            info: RemoteHostInfo { version: Some("0.1.0".into()), ..Default::default() },
+            info: RemoteHostInfo {
+                version: Some("0.1.0".into()),
+                exchange: Some(KeyExchange::Classic),
+                ..Default::default()
+            },
             sessions: Vec::new(),
             figures: None,
             seen,
@@ -304,9 +318,9 @@ mod tests {
         let text = summary(&host_reports(&hosts, now), hosts.cards.len());
         let expected = format!(
             "3 of 3 paired hosts: 2 answering, 1 offline.
-nas (remote:nas): answering, Borg 0.1.0 (older than this computer's)
+nas (remote:nas): answering over a classic connection (its Borg is too old for post-quantum), Borg 0.1.0 (older than this computer's)
   sends no figures: its Borg is too old; updating it adds them
-web-01 (remote:web-01): answering in 38 ms, Borg {}, linux / x86_64
+web-01 (remote:web-01): answering in 38 ms over a post-quantum connection, Borg {}, linux / x86_64
   CPU 13%, load 0.42 0.38 0.30 on 4 cores (11% of the cores), RAM 75% of 8.0 GiB, swap 0 bytes of 2.0 GiB, disk / 97% used, 3.0 GiB free, up 16 days
   watcher on, unread: 1 alert, 0 warnings, containers 5 of 6 running, 1 unhealthy or restarting
   concerns: disk alert, watcher alert, containers warning

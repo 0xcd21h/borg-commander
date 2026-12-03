@@ -13,6 +13,17 @@ pub struct RemoteHostInfo {
     pub service: Option<bool>,
     pub latency_ms: Option<u64>,
     pub relay: String,
+    pub exchange: Option<KeyExchange>,
+}
+
+/// How this computer and a host agreed on the keys of their connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum KeyExchange {
+    /// X25519 together with ML-KEM-768, safe from a quantum computer later.
+    PostQuantum,
+    /// X25519 alone, with a host whose Borg is from before post-quantum connections.
+    Classic,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

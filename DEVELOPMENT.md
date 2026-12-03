@@ -741,6 +741,22 @@ idle for 30 seconds; navigation drops the client connection, and network backpre
 queued output. Hosts answer clients that request pages by offset by skipping raw directory
 records before reading metadata.
 
+A channel opens with `Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s` and the prologue `borg-link 2`. The
+client's first message carries a fresh ML-KEM-768 encapsulation key (1,184 bytes) ahead of the
+hello, and the server's answer is the ML-KEM ciphertext (1,088 bytes) followed by the Noise message.
+Both ends set the PSK for position 2 to HKDF-SHA256 of the shared secret, with the label
+`borg-link ml-kem-768 1`, the ciphertext and the encapsulation key as its info, so a changed
+ciphertext breaks the handshake (`channel::exchange`). The server reads each first message as a
+post-quantum handshake and then as a classic `Noise_IK_25519_ChaChaPoly_BLAKE2s` one with the
+prologue `borg-link 1`, each with a new `HandshakeState`, and puts `post-quantum` in its answer to
+a classic one. A Borg from before post-quantum handshakes ignores that payload, while a newer client
+turns it into `borg_link::Downgraded`. `link::handshake::settle` tries post-quantum first, then
+classic, and refuses a classic handshake that comes back `Downgraded` after a post-quantum one
+failed. A server that answered a classic handshake without the payload gets classic first for 10
+minutes in that process; a `Downgraded` answer then sends Borg straight back to post-quantum.
+`Channel::exchange` reports which handshake a channel used, and the hosts page and the `hosts`
+tool show it.
+
 Mirror display and input use separate tasks and connections. Input bursts are batched in a
 bounded queue; frame requests wait on the host for new PTY output, outside the service loop
 and child lock. A viewer more than 64 KiB behind receives a snapshot of the visible grid,

@@ -3643,7 +3643,9 @@ fn remote_host_reports_its_version_and_streams_large_folders_without_duplicate_p
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
     runtime.block_on(async {
         let socket = borg_link::relay::dial(&relay, &key).await?;
-        let mut channel = borg_link::initiate(socket, &identity, &key, br#"{"kind":"session"}"#).await?;
+        let mut channel =
+            borg_link::initiate(socket, &identity, &key, br#"{"kind":"session"}"#, borg_link::Exchange::PostQuantum)
+                .await?;
         let answer: serde_json::Value = serde_json::from_slice(&channel.recv().await?.context("hello")?)?;
         ensure!(answer["ok"] == true);
         async fn call(
@@ -4066,7 +4068,8 @@ fn link_channel(runtime: &tokio::runtime::Runtime, computer: &Path, hello: &str)
     let identity = computer_identity(computer)?;
     runtime.block_on(async {
         let socket = borg_link::relay::dial(&relay, &key).await?;
-        let mut channel = borg_link::initiate(socket, &identity, &key, hello.as_bytes()).await?;
+        let mut channel =
+            borg_link::initiate(socket, &identity, &key, hello.as_bytes(), borg_link::Exchange::PostQuantum).await?;
         let answer: serde_json::Value = serde_json::from_slice(&channel.recv().await?.context("hello")?)?;
         ensure!(answer["ok"] == true, "{answer}");
         Ok(channel)
@@ -4962,7 +4965,7 @@ fn a_single_worker_host_serves_large_native_mirror_frames_and_keeps_responding()
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
     runtime.block_on(async {
         let socket = borg_link::relay::dial(&relay, &key).await?;
-        let mut channel = borg_link::initiate(socket, &identity, &key, br#"{"kind":"session"}"#).await?;
+        let mut channel = borg_link::initiate(socket, &identity, &key, br#"{"kind":"session"}"#, borg_link::Exchange::PostQuantum).await?;
         channel.recv().await?.context("host hello")?;
         for (cols, rows) in [(1, 1), (20, 5), (150, 60)] {
             let request = serde_json::json!({"tool":"mirror_frame","args":{"session":"default","after":0,"wait_ms":0,"cols":cols,"rows":rows}});

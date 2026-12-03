@@ -2508,6 +2508,7 @@ fn remote_host_update_confirmation_and_progress() -> Result<()> {
                 service: Some(true),
                 latency_ms: Some(38),
                 relay: "wss://relay.example".into(),
+                exchange: None,
             },
             ..Default::default()
         }],
@@ -6079,6 +6080,7 @@ fn remote_labels_are_visible_in_picker_rename_prompt_panels_and_console() -> Res
             service: Some(true),
             latency_ms: Some(172),
             relay: "wss://relay.example".into(),
+            exchange: None,
         },
         ..Default::default()
     }];
@@ -7219,6 +7221,11 @@ fn host_reply(
         service: Some(true),
         latency_ms: Some(38),
         relay: String::new(),
+        exchange: Some(if version == CURRENT {
+            borg_core::KeyExchange::PostQuantum
+        } else {
+            borg_core::KeyExchange::Classic
+        }),
     };
     let sessions = (0..sessions)
         .map(|index| borg_core::RemoteChoice {
@@ -7365,6 +7372,7 @@ fn hosts_show_a_card_for_each_paired_host() -> Result<()> {
     let buffer = stage.render(at)?;
     anyhow::ensure!(!stage.state.hosts.expanded, "Alt-W shows the facts beside the cards");
     ensure_text(&buffer, "older than this Borg")?;
+    ensure_text(&buffer, "Classic (X25519)")?;
     check("hosts_details", &stage, buffer)?;
 
     stage.send(Msg::Key(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::ALT))).send(key(KeyCode::Char('v')));

@@ -7,7 +7,7 @@ use super::{
 };
 use crate::agent::{Call, Reply};
 use anyhow::{Context, Result, bail};
-use borg_link::{Channel, Identity, PairingCode, PairingLink, PublicKey, Relay, hex, initiate, relay, unhex};
+use borg_link::{Channel, Identity, PairingCode, PairingLink, PublicKey, Relay, hex, unhex};
 use serde::Deserialize;
 use serde_json::json;
 use std::{
@@ -23,9 +23,10 @@ pub async fn pair(state: &Path, link: &str, shown: impl FnOnce(&PairingCode)) ->
     let link = PairingLink::parse(link).context("that is not a borg pairing link")?;
     let keys = computer_keys(state).await?;
     let identity = &keys.current;
-    let socket = relay::dial(&link.relay, &link.server).await?;
     let hello = serde_json::to_vec(&Hello::Pair { secret: hex(&link.secret), name: this_computer() })?;
-    let mut channel = initiate(socket, identity, &link.server, &hello).await?;
+    let mut channel =
+        super::handshake::open(&link.relay, &link.server, identity, &hello, &borg_link::fingerprint(&link.server))
+            .await?;
     shown(&channel.pairing_code());
     let reply = tokio::time::timeout(APPROVAL_WAIT + Duration::from_secs(30), channel.recv())
         .await
@@ -66,6 +67,13 @@ pub struct Remote {
 }
 
 impl Remote {
+    pub fn exchange(&self) -> borg_core::KeyExchange {
+        match self.channel.exchange() {
+            borg_link::Exchange::PostQuantum => borg_core::KeyExchange::PostQuantum,
+            borg_link::Exchange::Classic => borg_core::KeyExchange::Classic,
+        }
+    }
+
     pub async fn open(state: &Path, server: &Server) -> Result<Self> {
         Self::open_as(state, server, &Hello::Session).await
     }
@@ -176,8 +184,7 @@ pub(super) async fn connect(
     hello: &[u8],
     name: &str,
 ) -> Result<Option<(Channel, Answer)>> {
-    let socket = relay::dial(relay, server).await.with_context(|| format!("borg on {name} is not reachable"))?;
-    let mut channel = initiate(socket, identity, server, hello).await?;
+    let mut channel = super::handshake::open(relay, server, identity, hello, name).await?;
     let reply = channel.recv().await?.context("the server closed the connection")?;
     let answer: Answer = serde_json::from_slice(&reply)?;
     if answer.ok {

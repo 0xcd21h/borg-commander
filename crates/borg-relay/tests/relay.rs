@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use borg_link::{Identity, Relay, hex, initiate, relay, respond};
+use borg_link::{Exchange, Identity, Relay, hex, initiate, relay, respond};
 use futures::{SinkExt, StreamExt};
 use tokio_tungstenite::tungstenite::Message;
 
@@ -65,7 +65,7 @@ async fn session(relay: &Relay) {
         })
     };
     let socket = relay::dial(relay, server.public()).await.unwrap();
-    let mut channel = initiate(socket, &client, server.public(), b"hello").await.unwrap();
+    let mut channel = initiate(socket, &client, server.public(), b"hello", Exchange::PostQuantum).await.unwrap();
     channel.send(b"one").await.unwrap();
     server_side.await.unwrap();
 }
@@ -90,7 +90,7 @@ async fn a_client_reaches_the_server_it_asks_for_and_both_prove_their_keys() {
         })
     };
     let socket = relay::dial(&relay, server.public()).await.unwrap();
-    let mut channel = initiate(socket, &client, server.public(), b"hello").await.unwrap();
+    let mut channel = initiate(socket, &client, server.public(), b"hello", Exchange::PostQuantum).await.unwrap();
     // Larger than one Noise message, so it travels in pieces.
     let big: Vec<u8> = (0..300_000u32).map(|n| (n % 251) as u8).collect();
     channel.send(&big).await.unwrap();

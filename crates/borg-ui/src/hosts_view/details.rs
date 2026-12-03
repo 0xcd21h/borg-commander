@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant, SystemTime};
 
-use borg_core::{HostCard, HostFigures, Hosts, Reach};
+use borg_core::{HostCard, HostFigures, Hosts, KeyExchange, Reach};
 use borg_i18n::tr;
 use jiff::Zoned;
 use ratatui::{buffer::Buffer, layout::Rect, style::Style};
@@ -48,6 +48,13 @@ pub(super) fn draw(hosts: &Hosts, look: &Look<'_>, rect: Rect, clock: &Zoned, no
     facts.add(buf, tr!(hosts_relay_label), &card.info.relay, None);
     if let Some(latency) = card.info.latency_ms {
         facts.add(buf, tr!(hosts_round_trip_label), &tr!(hosts_latency, ms = latency), None);
+    }
+    match card.info.exchange {
+        Some(KeyExchange::PostQuantum) => facts.add(buf, tr!(hosts_encryption_label), tr!(hosts_post_quantum), None),
+        Some(KeyExchange::Classic) => {
+            facts.add(buf, tr!(hosts_encryption_label), tr!(hosts_classic), Some(theme.styles.notice))
+        }
+        None => {}
     }
     let sessions: Vec<&str> = card.sessions.iter().map(|session| session.name.as_str()).collect();
     facts.add(buf, tr!(hosts_sessions_label), &sessions.join(", "), None);
@@ -118,6 +125,7 @@ impl<'a, 'b> Facts<'a, 'b> {
             tr!(hosts_version_column),
             tr!(hosts_relay_label),
             tr!(hosts_round_trip_label),
+            tr!(hosts_encryption_label),
             tr!(hosts_sessions_label),
             tr!(hosts_answered_label),
             tr!(hosts_containers_column),
