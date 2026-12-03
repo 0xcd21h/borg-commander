@@ -740,12 +740,15 @@ pub fn approve_all_ask(origin: &str, session: &str) -> Ask {
     }
 }
 
-/// What the approval dialog shows when a computer asks to pair: its name, and the code both
-/// ends show, a row of symbols at a time.
-pub fn pair_ask(name: &str, code: &[String]) -> Ask {
+/// What the approval dialog shows when a computer asks to pair: its name, the code both ends
+/// show, a row of symbols at a time, and whether its Borg is too old for post-quantum.
+pub fn pair_ask(name: &str, code: &[String], pre_quantum: bool) -> Ask {
     let mut body = vec![DiffLine::prose(tr!(agent_pair_computer, name = name)), DiffLine::prose("")];
     body.extend(code.iter().map(|row| DiffLine::prose(format!("{CODE_INDENT}{row}"))));
     body.extend([DiffLine::prose(""), DiffLine::prose(tr!(agent_pair_check))]);
+    if pre_quantum {
+        body.extend([DiffLine::prose(""), DiffLine::prose(tr!(agent_pair_pre_quantum))]);
+    }
     Ask { kind: AskKind::Pair, summary: name.to_owned(), place: String::new(), origin: None, body }
 }
 

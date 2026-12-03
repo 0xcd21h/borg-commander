@@ -177,7 +177,8 @@ pub use watch::{
 };
 
 pub use remote::{
-    HostUpdate, KeyChange, RemoteBrowser, RemoteChoice, RemoteClient, RemoteHostInfo, RemoteHostNames, RemoteNames,
+    HostUpdate, KeyChange, KeyExchange, RemoteBrowser, RemoteChoice, RemoteClient, RemoteHostInfo, RemoteHostNames,
+    RemoteNames,
 };
 pub use remote::{mount as mount_remote, unmount as unmount_remote};
 pub use replace::ReplaceRequest;

@@ -999,7 +999,8 @@ joins them.
    copies it. The link works once, for ten minutes. Below it is the relay: to use a different
    relay, paste its address there and press Enter to save it and get a link through it.
 2. Run the command in a terminal on your computer, where borg is installed too. It prints a
-   pairing code: six emoji, each with its name, such as `🐱 Cat · 🦁 Lion · 🐎 Horse`.
+   pairing code: six emoji, each with its name, such as `🐱 Cat · 🦁 Lion · 🐎 Horse`. When Borg on
+   the server is too old for post-quantum connections, it says so under the code.
 3. Borg on the server asks whether to pair, showing your computer's name and the code. The
    question comes up at once, even while F3 shows the command as plain text. Choose Yes if the
    codes match. `borg pair` then offers to add the server to Claude Code, as
@@ -1026,10 +1027,31 @@ only by you. The server key is a file in the `link` folder of the state folder. 
 a file there too. On a Mac it lives in your login keychain instead, and on Linux the file is sealed
 with a password (see [Computer keys](#computer-keys)). Pairing exchanges the public keys, and every
 connection opens with a Noise IK handshake bound to them, so the relay only ever forwards ciphertext
-and cannot answer in either borg's name. Calls from another computer can read without asking, just
-like local ones; turn on "ask before another computer reads" in Options → Plugins to make those
-reads wait for approval too. Borg keeps no connection to the relay unless it is paired or showing a
-pairing link, and none at all when borg cloud is turned off in Options → Plugins.
+and cannot answer in either borg's name.
+
+Connections are post-quantum. Each handshake adds a fresh ML-KEM-768 key exchange to the X25519 one,
+and the connection's keys hold as long as either of the two does. Someone who records your traffic
+today cannot decrypt it later with a quantum computer. The keys that prove which borg is which stay
+X25519: faking one takes a quantum computer at the moment of the attack, and a recording does not
+help. A borg from before post-quantum connections gets a pre-quantum X25519 handshake. Borg falls
+back only for such an old borg: a server that takes post-quantum connections says so in every
+pre-quantum handshake, and Borg then refuses to continue, since someone on the way may have stopped
+the post-quantum one. Once you update Borg on the server, its next connection is post-quantum.
+
+Borg marks every pre-quantum connection, so you can see which borgs to update:
+
+- `borg pair` says so under the pairing code, and the pairing question on the server says so when
+  the computer's Borg is the old one.
+- On the hosts page, the host's card has a **Pre-quantum** tag on its bottom edge, the table shows
+  its Borg version in the warning color, and the **Encryption** line in its details says it is
+  pre-quantum.
+- A remote panel shows **Pre-quantum** in its title, after the host and session.
+- A mirror's status line starts with **PRE-QUANTUM**.
+
+Calls from another computer can read without asking, just like local ones; turn on "ask before
+another computer reads" in Options → Plugins to make those reads wait for approval too. Borg keeps
+no connection to the relay unless it is paired or showing a pairing link, and none at all when borg
+cloud is turned off in Options → Plugins.
 
 Borg saves the relay in the config as `relay = "wss://relay.example.com"`. A computer reaches the
 server through the relay it paired through, so after the server switches relays, pair the computer
@@ -1083,7 +1105,9 @@ is reachable, and the password keeps working. Borg checks that the agent signs t
 and refuses a key whose signatures change. Anyone who can use your agent can make the same
 signature: when you forward it with `ssh -A`, root on the far machine can use it while you are
 connected, and with a copy of the sealed file could unlock this key. Forward the agent only to
-machines you trust, or leave this off. `borg unlock --no-ssh-agent` turns it off again.
+machines you trust, or leave this off. `borg unlock --no-ssh-agent` turns it off again. The password
+holds against a quantum computer, while the agent's signature does not: with a copy of the sealed
+file and a quantum computer, someone could rebuild the signature from your SSH public key.
 
 `borg pair --new-key` gives this computer a new key, and each server takes it the next time Borg
 connects to it. Until every server has, Borg keeps the old key too, and `borg pair` marks each
@@ -1268,7 +1292,8 @@ when the watcher has warnings nobody read. It turns to the alert color at twice 
 froze a process. ● marks a host that answers and ◌ one Borg still waits for. ◐ marks a host that
 stopped answering: its card keeps the last figures, says how long the host has been quiet, and
 shows their age on its bottom border once they are 15 seconds old. A host running an older Borg
-shows ↑ after its version. A Borg too old to send figures says so on its card; press **U** to update
+shows ↑ after its version, and **Pre-quantum** on its bottom border when it is too old for
+post-quantum connections. A Borg too old to send figures says so on its card; press **U** to update
 it.
 
 Hosts the relay reports as offline leave the cards and line up at the bottom, each with the time
@@ -1281,7 +1306,7 @@ first show the picker with only that host's sessions. **R** asks every host agai
 filters by name, Borg version or system, and **V** switches to a table with a row for each host,
 offline ones included. A pane too narrow or too short for a card shows the table as well.
 **Alt-W** gives the page half the width and shows the selected host's details beside the cards:
-its system, relay, round trip, sessions, when it last answered, and each figure in words.
+its system, relay, round trip, encryption, sessions, when it last answered, and each figure in words.
 
 The figures travel through borg cloud like any other call, encrypted end to end. They are numbers
 and counts: the machine's totals for CPU, load, memory and swap, the size and free space of one
@@ -1307,7 +1332,8 @@ through the borg on your computer, so `borg mcp remote NAME`, which reaches one 
 `borg mirror MACHINE:SESSION` shows the remote session's live screen in your local terminal;
 Alt+Shift+M opens the same mirror from a local Borg with a remote panel. **Ctrl-G** (hold Control
 and press G) leaves the mirror and returns to the local panels, as does a click on the banner at
-the bottom. The line above it shows who has control; Ctrl-] also exits.
+the bottom. The line above it shows who has control; Ctrl-] also exits. When the host's Borg is too
+old for post-quantum connections, that line starts with **PRE-QUANTUM**.
 
 A regular `borg` or `borg --session NAME` can be mirrored while it runs, without the background
 service. Its own terminal stays visible, and any keyboard or mouse input there takes control back
@@ -1743,12 +1769,18 @@ says so, and a very large one opens as it is, showing its encrypted bytes. An ag
 factor needs more memory than half of what is free does not open; Borg reads work factors up to 22,
 which need 4 GiB. A file encrypted for an age key says that a password cannot open it.
 
+Both formats turn the password into a 256-bit key and use no public-key cryptography, which is the
+part a quantum computer breaks. Against one, the strength of the password is what counts, as it is
+today.
+
 ### Vaults
 
 A vault keeps a folder of sensitive files, such as medical or financial papers, encrypted on disk
 and opens it only while you need it. Borg drives [gocryptfs](https://github.com/rfjakob/gocryptfs)
 for this. The vault's folder holds one encrypted file for each file inside, so it syncs and backs up
-like any other folder, and gocryptfs opens it on Linux and macOS alike.
+like any other folder, and gocryptfs opens it on Linux and macOS alike. gocryptfs turns the password
+into a key with scrypt and encrypts with AES-256-GCM, so a vault holds against a quantum computer
+as well as an encrypted file does.
 
 **Create vault…** in the Encryption menu asks for the new vault's name and then for its password
 twice, in fields that hide what you type. Borg makes the vault in the active panel's folder, opens

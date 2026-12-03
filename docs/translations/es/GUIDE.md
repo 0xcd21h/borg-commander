@@ -1088,7 +1088,8 @@ hacia fuera a un relay, y el relay los une.
    través de él.
 2. Ejecuta el comando en un terminal de tu computadora, donde también esté instalado borg. Muestra
    un código de emparejamiento: seis emojis, cada uno con su nombre, como
-   `🐱 Cat · 🦁 Lion · 🐎 Horse`.
+   `🐱 Cat · 🦁 Lion · 🐎 Horse`. Cuando Borg en el servidor es demasiado antiguo para conexiones
+   poscuánticas, lo indica debajo del código.
 3. El borg del servidor pregunta si quieres emparejar, y muestra el nombre de tu computadora y el
    código. La pregunta aparece enseguida, incluso mientras F3 muestra el comando como texto. Elige
    Sí si los códigos coinciden. Después, `borg pair` ofrece añadir el servidor a
@@ -1117,12 +1118,34 @@ carpeta `link` de la carpeta de estado. La clave de computadora también es un a
 Mac se guarda en tu llavero de inicio de sesión, y en Linux el archivo se sella con una contraseña
 (consulta [Claves de computadora](#computer-keys)). El emparejamiento intercambia las claves
 públicas, y cada conexión empieza con un intercambio Noise IK ligado a ellas, de modo que el relay
-solo reenvía texto cifrado y no puede responder en nombre de ninguno de los dos borgs. Las llamadas
-desde otra computadora pueden leer sin preguntar, igual que las locales; activa "preguntar antes de
-que otra computadora lea" en Opciones → Complementos para que esas lecturas también esperen
-aprobación. Borg no mantiene ninguna conexión con el relay salvo que esté emparejado o mostrando un
-enlace de emparejamiento, y ninguna en absoluto cuando borg cloud está desactivado en Opciones →
-Complementos.
+solo reenvía texto cifrado y no puede responder en nombre de ninguno de los dos borgs.
+
+Las conexiones son poscuánticas. Cada conexión añade al intercambio X25519 un intercambio de claves
+ML-KEM-768 nuevo, y las claves de la conexión se mantienen seguras mientras lo esté cualquiera de
+los dos. Quien grabe tu tráfico hoy no podrá descifrarlo más adelante con una computadora cuántica.
+Las claves que prueban qué borg es cuál siguen siendo X25519: falsificar una exige una computadora
+cuántica en el momento del ataque, y una grabación no sirve de nada. Un borg anterior a las
+conexiones poscuánticas recibe un intercambio X25519 precuántico. Borg solo recurre al precuántico
+con un borg así de antiguo: un servidor que acepta conexiones poscuánticas lo indica en cada
+intercambio precuántico, y Borg se niega entonces a continuar, porque alguien en el camino puede
+haber detenido el poscuántico. En cuanto actualizas Borg en el servidor, su siguiente conexión es
+poscuántica.
+
+Borg marca cada conexión precuántica, para que veas qué borgs actualizar:
+
+- `borg pair` lo indica debajo del código de emparejamiento, y la pregunta de emparejamiento en el
+  servidor lo indica cuando el Borg antiguo es el de la computadora.
+- En la página de hosts, la tarjeta del host lleva la etiqueta **Precuántico** en su borde inferior,
+  la tabla muestra su versión de Borg en el color de aviso y la línea **Cifrado** de sus detalles
+  indica que es precuántico.
+- Un panel remoto muestra **Precuántico** en su título, después del host y la sesión.
+- La línea de estado de un espejo empieza por **PRECUÁNTICA**.
+
+Las llamadas desde otra computadora pueden leer sin preguntar, igual que las locales; activa
+"preguntar antes de que otra computadora lea" en Opciones → Complementos para que esas lecturas
+también esperen aprobación. Borg no mantiene ninguna conexión con el relay salvo que esté emparejado
+o mostrando un enlace de emparejamiento, y ninguna en absoluto cuando borg cloud está desactivado en
+Opciones → Complementos.
 
 Borg guarda el relay en la configuración como `relay = "wss://relay.example.com"`. Una computadora
 llega al servidor a través del relay con el que se emparejó, así que, si el servidor cambia de
@@ -1182,6 +1205,9 @@ puede obtener la misma firma: si lo reenvías con `ssh -A`, root en la máquina 
 mientras estás conectado y, con una copia del archivo sellado, desbloquear esta clave. Reenvía el
 agente solo a máquinas de confianza, o deja esto desactivado. `borg unlock --no-ssh-agent` lo vuelve
 a desactivar.
+La contraseña resiste a una computadora cuántica, y la firma del agente no: con una copia del
+archivo sellado y una computadora cuántica, alguien podría reconstruir la firma a partir de tu clave
+pública SSH.
 
 `borg pair --new-key` da a esta computadora una clave nueva, y cada servidor la acepta la próxima
 vez que Borg se conecta a él. Hasta que todos la tengan, Borg conserva también la clave anterior, y
@@ -1379,7 +1405,8 @@ alertas sin leer, o cuando el vigilante ha congelado un proceso. ● marca un ho
 cuya respuesta Borg aún espera. ◐ marca un host que ha dejado de responder: su tarjeta conserva las
 últimas cifras, indica cuánto tiempo lleva callado el host y muestra la antigüedad de las cifras en
 su borde inferior a partir de los 15 segundos. Un host con un Borg más antiguo muestra ↑ después de
-su versión. Un Borg demasiado antiguo para enviar cifras lo indica en su tarjeta; pulsa **U** para
+su versión, y **Precuántico** en su borde inferior cuando es demasiado antiguo para conexiones
+poscuánticas. Un Borg demasiado antiguo para enviar cifras lo indica en su tarjeta; pulsa **U** para
 actualizarlo.
 
 Los hosts que el relay da por desconectados salen de las tarjetas y se agrupan en una línea abajo,
@@ -1390,10 +1417,10 @@ Las flechas mueven entre tarjetas. **Enter** abre los archivos del host seleccio
 **M** refleja su sesión, **U** lo actualiza y **F2** lo renombra. En un host con varias sesiones,
 Enter y M muestran primero el selector solo con las sesiones de ese host. **R** vuelve a consultar
 todos los hosts al momento, **/** filtra por nombre, versión de Borg o sistema, y **V** cambia a una
-tabla con una fila por host, incluidos los desconectados. Un panel demasiado estrecho o bajo para una
-tarjeta también muestra la tabla. **Alt-W** da a la página la mitad del ancho y muestra los detalles
-del host seleccionado junto a las tarjetas: su sistema, el relay, el tiempo de ida y vuelta, las
-sesiones, cuándo respondió por última vez y cada cifra en palabras.
+tabla con una fila por host, incluidos los desconectados. Un panel demasiado estrecho o bajo para
+una tarjeta también muestra la tabla. **Alt-W** da a la página la mitad del ancho y muestra los
+detalles del host seleccionado junto a las tarjetas: su sistema, el relay, el tiempo de ida y
+vuelta, el cifrado, las sesiones, cuándo respondió por última vez y cada cifra en palabras.
 
 Las cifras viajan por borg cloud como cualquier otra llamada, cifradas de extremo a extremo. Son
 números y recuentos: los totales de la máquina para CPU, carga, memoria y swap, el tamaño y el
@@ -1421,8 +1448,9 @@ computadora, así que `borg mcp remote NAME`, que llega a un solo host, no la in
 `borg mirror MACHINE:SESSION` muestra la pantalla en vivo de la sesión remota en tu terminal local;
 Alt+Shift+M abre el mismo espejo desde un Borg local con un panel remoto. **Ctrl-G** (mantén
 pulsado Control y pulsa G) sale del espejo y vuelve a los paneles locales, igual que un clic en el
-banner de la parte inferior. La línea de encima indica quién tiene el control; Ctrl-] también
-sale.
+banner de la parte inferior. La línea de encima indica quién tiene el control; Ctrl-] también sale.
+Cuando el Borg del host es demasiado antiguo para conexiones poscuánticas, esa línea empieza por
+**PRECUÁNTICA**.
 
 Un `borg` normal o un `borg --session NAME` se puede reflejar mientras se ejecuta, sin el servicio
 en segundo plano. Su propio terminal sigue visible, y cualquier entrada de teclado o ratón en él
@@ -1904,13 +1932,19 @@ trabajo necesita más de la mitad de la memoria libre no se abre; Borg lee facto
 hasta 22, que necesitan 4 GiB. Un archivo cifrado para una clave age indica que una contraseña no
 puede abrirlo.
 
+Los dos formatos convierten la contraseña en una clave de 256 bits y no usan criptografía de clave
+pública, que es la parte que rompe una computadora cuántica. Frente a una, lo que cuenta es la
+fuerza de la contraseña, igual que hoy.
+
 ### Bóvedas
 
 Una bóveda guarda una carpeta de archivos sensibles, como papeles médicos o financieros, cifrada en
-el disco y la abre solo mientras la necesitas. Borg usa [gocryptfs](https://github.com/rfjakob/gocryptfs)
-para ello. La carpeta de la bóveda contiene un archivo cifrado por cada archivo de dentro, así que se
-sincroniza y se respalda como cualquier otra carpeta, y gocryptfs la abre igual en Linux que en
-macOS.
+el disco y la abre solo mientras la necesitas. Borg usa
+[gocryptfs](https://github.com/rfjakob/gocryptfs) para ello. La carpeta de la bóveda contiene un
+archivo cifrado por cada archivo de dentro, así que se sincroniza y se respalda como cualquier otra
+carpeta, y gocryptfs la abre igual en Linux que en macOS. gocryptfs convierte la contraseña en una
+clave con scrypt y cifra con AES-256-GCM, así que una bóveda resiste a una computadora cuántica tan
+bien como un archivo cifrado.
 
 **Crear bóveda…** en el menú Cifrado pide el nombre de la nueva bóveda y después su contraseña dos
 veces, en campos que ocultan lo que escribes. Borg crea la bóveda en la carpeta del panel activo, la

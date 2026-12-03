@@ -187,7 +187,8 @@ impl App {
         // Emoji only where the terminal draws them as wide as they are laid out.
         let code = call.args[if self.wide_emoji { "code" } else { "names" }].as_array().cloned().unwrap_or_default();
         let rows: Vec<String> = code.iter().filter_map(|row| row.as_str()).map(str::to_owned).collect();
-        let ask = borg_core::pair_ask(&name, &rows);
+        let pre_quantum = call.args["pre_quantum"].as_bool().unwrap_or(false);
+        let ask = borg_core::pair_ask(&name, &rows, pre_quantum);
         let id = self.agent.ask(reply, Work::Pair { name });
         self.dispatch(Msg::Agent(AgentEvent::Ask { id, ask }))
     }

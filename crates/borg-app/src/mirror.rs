@@ -107,8 +107,12 @@ fn leaves(event: &Event, (_, rows): (u16, u16)) -> bool {
     }
 }
 
-fn status(controlling: bool) -> &'static str {
-    if controlling { borg_i18n::tr!(mirror_banner_control) } else { borg_i18n::tr!(mirror_banner_view_only) }
+/// The banner's status line: who has control, led by a warning when the connection is
+/// pre-quantum.
+fn status(controlling: bool, pre_quantum: bool) -> String {
+    let status =
+        if controlling { borg_i18n::tr!(mirror_banner_control) } else { borg_i18n::tr!(mirror_banner_view_only) };
+    if pre_quantum { borg_i18n::tr!(mirror_banner_pre_quantum, status = status) } else { status.to_owned() }
 }
 
 fn banner(output: &mut Vec<u8>, (cols, rows): (u16, u16), status: &str) {
@@ -192,6 +196,8 @@ fn whole(bytes: &[u8]) -> usize {
 #[derive(Default)]
 struct Paint {
     banner: Option<((u16, u16), bool)>,
+    /// The connection to the host is pre-quantum, its Borg being too old.
+    pre_quantum: bool,
     /// The end of the last frame when it stopped inside a sequence or character.
     partial: Vec<u8>,
 }
@@ -221,7 +227,7 @@ impl Paint {
         }
         output.extend_from_slice(bytes);
         if reset || !native || self.banner != Some((size, controlling)) {
-            banner(&mut output, size, status(controlling));
+            banner(&mut output, size, &status(controlling, self.pre_quantum));
             self.banner = Some((size, controlling));
         }
         if reset {
@@ -242,12 +248,13 @@ async fn frames(
     controlling: Arc<AtomicBool>,
     mode: Arc<AtomicU32>,
     native: bool,
+    pre_quantum: bool,
     mut initial: Option<String>,
 ) -> Result<()> {
     let mut after = 0_u64;
     let mut output = tokio::io::stdout();
     let mut previous_size = None;
-    let mut paint = Paint::default();
+    let mut paint = Paint { pre_quantum, ..Paint::default() };
     loop {
         let size = crossterm::terminal::size()?;
         if native && previous_size != Some(size) {
@@ -437,6 +444,7 @@ pub struct Connection {
     input_remote: link::Remote,
     session: String,
     native: bool,
+    pre_quantum: bool,
     controlling: Arc<AtomicBool>,
     initial: String,
 }
@@ -507,6 +515,7 @@ async fn connect_inner(target: &str, force: bool, step: &mut &'static str) -> Re
         bail!("{}", take.text);
     }
     frame.insert("controller".into(), Value::Bool(take.ok));
+    let pre_quantum = control.exchange() == borg_core::KeyExchange::PreQuantum;
     Ok(Connection {
         target: target.to_owned(),
         control,
@@ -514,6 +523,7 @@ async fn connect_inner(target: &str, force: bool, step: &mut &'static str) -> Re
         input_remote,
         session,
         native,
+        pre_quantum,
         controlling,
         initial: initial.to_string(),
     })
@@ -609,7 +619,8 @@ async fn paint_status(status: &str) -> Result<()> {
 }
 
 async fn show(connection: Connection, input: &mut EventStream) -> Result<()> {
-    let Connection { mut control, stream, input_remote, session, native, controlling, initial, .. } = connection;
+    let Connection { mut control, stream, input_remote, session, native, pre_quantum, controlling, initial, .. } =
+        connection;
     let mut current_size = None;
     let mut resize = tokio::time::interval(Duration::from_millis(250));
     let mut keepalive = keepalive_timer();
@@ -621,7 +632,7 @@ async fn show(connection: Connection, input: &mut EventStream) -> Result<()> {
     let frame_control = controlling.clone();
     let frame_mode = mode.clone();
     let mut displaying = MirrorTask(tokio::spawn(async move {
-        frames(stream, &frame_session, frame_control, frame_mode, native, Some(initial)).await
+        frames(stream, &frame_session, frame_control, frame_mode, native, pre_quantum, Some(initial)).await
     }));
     let (input_tx, input_rx) = mpsc::channel(64);
     let mut sending =
@@ -779,6 +790,19 @@ mod tests {
         paint.frame(b"\x1b[38", false, (120, 40), true, false);
         let reset = paint.frame(b"\x1b[2Jfresh", true, (120, 40), true, false);
         assert!(!String::from_utf8_lossy(&reset).contains("\x1b[38"), "a full repaint drops what was held");
+    }
+
+    #[test]
+    fn a_pre_quantum_mirror_says_so_before_who_has_control() {
+        let mut paint = Paint { pre_quantum: true, ..Paint::default() };
+        let mut viewer = borg_term::Emulator::new(borg_term::GridSize { cols: 120, rows: 40 }, 0);
+        viewer.feed(&paint.frame(b"host", true, (120, 40), true, false));
+        let status = &viewer.screen().live_text()[38];
+        assert!(status.starts_with("PRE-QUANTUM") && status.contains("REMOTE MIRROR"), "{status}");
+        let mut paint = Paint::default();
+        let mut viewer = borg_term::Emulator::new(borg_term::GridSize { cols: 120, rows: 40 }, 0);
+        viewer.feed(&paint.frame(b"host", true, (120, 40), true, false));
+        assert!(viewer.screen().live_text()[38].starts_with("REMOTE MIRROR"));
     }
 
     #[test]

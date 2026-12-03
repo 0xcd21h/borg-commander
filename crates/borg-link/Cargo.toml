@@ -12,6 +12,7 @@ futures           = { workspace = true }
 getrandom         = { workspace = true }
 hkdf              = { workspace = true }
 hmac              = { workspace = true }
+ml-kem            = { workspace = true }
 rustix            = { workspace = true }
 sha2              = { workspace = true }
 snow              = { workspace = true }

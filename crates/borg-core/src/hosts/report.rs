@@ -7,7 +7,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 
 use super::{ContainerFigures, Figure, HostCard, HostFigures, Hosts, Reach, WHOLE};
-use crate::{LoadAverage, Severity};
+use crate::{KeyExchange, LoadAverage, Severity};
 
 /// The most characters of a host's own text in one field.
 const TEXT_LIMIT: usize = 200;
@@ -62,6 +62,8 @@ pub struct HostReport {
     /// When the host last answered, as this computer remembers it, in UTC.
     pub last_answered: Option<String>,
     pub round_trip_ms: Option<u64>,
+    /// How the connection agreed on its keys: post-quantum, or classic with an older Borg.
+    pub key_exchange: Option<KeyExchange>,
     /// Its Borg version.
     pub borg: Option<String>,
     /// Its Borg is older than the one asking, and too old to send figures when they are missing.
@@ -177,6 +179,7 @@ fn report(card: &HostCard, now: Instant) -> HostReport {
         silent_seconds,
         last_answered: card.last_seen.map(utc),
         round_trip_ms: card.info.latency_ms.filter(|_| reach == ReachReport::Answering),
+        key_exchange: card.info.exchange.filter(|_| reach == ReachReport::Answering),
         borg: card.info.version.as_deref().map(plain),
         older_borg: card.older(),
         system: card.info.platform.as_deref().map(plain),

@@ -7,7 +7,7 @@ use super::{
 };
 use anyhow::{Context, Result, bail};
 use borg_i18n::tr;
-use borg_link::{fingerprint, unhex};
+use borg_link::{Exchange, fingerprint, unhex};
 use std::path::{Path, PathBuf};
 
 pub async fn unlock_command(args: &[String]) -> Result<()> {
@@ -76,9 +76,12 @@ pub async fn pair_command(args: &[String]) -> Result<()> {
         }
         [link] => {
             println!("Pairing through borg cloud…");
-            let server = pair(&state, link, |code| {
+            let server = pair(&state, link, |code, exchange| {
                 let [first, second] = code.rows(true);
                 println!("The pairing code is\n\n  {first}\n  {second}\n");
+                if exchange == Exchange::Classic {
+                    println!("{}\n", tr!(cli_pair_pre_quantum));
+                }
                 println!("Approve this computer in borg on the server when it shows the same code.");
             })
             .await?;
