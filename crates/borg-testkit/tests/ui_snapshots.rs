@@ -5686,11 +5686,24 @@ fn remote_access_shows_the_pairing_link_and_takes_a_relay() -> Result<()> {
 }
 
 #[test]
+fn pairing_with_a_pre_quantum_computer_says_so_under_the_code() -> Result<()> {
+    use borg_core::AgentEvent;
+    let mut stage = stage(SIZE, Motion::STILL)?;
+    let code = borg_link::PairingCode::of(&[0x04, 0x20, 0xc4, 0x14, 0x61, 0x8b, 0, 0]);
+    let ask = borg_core::pair_ask("me@laptop", &code.rows(true), true);
+    stage.send(Msg::Agent(AgentEvent::Ask { id: 1, ask }));
+    let buffer = stage.render(stage.started)?;
+    ensure_text(&buffer, "shows this code")?;
+    ensure_text(&buffer, "Pre-quantum:")?;
+    check("pairing_code_pre_quantum", &stage, buffer)
+}
+
+#[test]
 fn pairing_asks_with_the_code_both_ends_show() -> Result<()> {
     use borg_core::AgentEvent;
     let mut stage = stage(SIZE, Motion::STILL)?;
     let code = borg_link::PairingCode::of(&[0x04, 0x20, 0xc4, 0x14, 0x61, 0x8b, 0, 0]);
-    let ask = borg_core::pair_ask("me@laptop", &code.rows(true));
+    let ask = borg_core::pair_ask("me@laptop", &code.rows(true), false);
     stage.send(Msg::Agent(AgentEvent::Ask { id: 1, ask }));
     let buffer = stage.render(stage.started)?;
     ensure_text(&buffer, "shows this code")?;
@@ -5836,7 +5849,7 @@ fn a_pairing_approval_shows_over_the_remote_access_dialog() -> Result<()> {
     let link = format!("borg://relay.example.com/{}#{}", "ab".repeat(32), "cd".repeat(16));
     stage.send(Msg::Agent(AgentEvent::Pairing(Ok(link))));
     let code = borg_link::PairingCode::of(&[0x04, 0x20, 0xc4, 0x14, 0x61, 0x8b, 0, 0]);
-    let ask = borg_core::pair_ask("me@laptop", &code.rows(true));
+    let ask = borg_core::pair_ask("me@laptop", &code.rows(true), false);
     stage.send(Msg::Agent(AgentEvent::Ask { id: 1, ask }));
     let buffer = stage.render(stage.started)?;
     ensure_text(&buffer, "Pair this computer with borg?")?;
@@ -5849,7 +5862,7 @@ fn a_narrow_pairing_dialog_keeps_its_words_and_code_whole() -> Result<()> {
     use borg_core::AgentEvent;
     let mut stage = stage(GridSize { cols: 46, rows: 22 }, Motion::STILL)?;
     let code = borg_link::PairingCode::of(&[0x04, 0x20, 0xc4, 0x14, 0x61, 0x8b, 0, 0]);
-    let ask = borg_core::pair_ask("me@laptop", &code.rows(true));
+    let ask = borg_core::pair_ask("me@laptop", &code.rows(true), false);
     stage.send(Msg::Agent(AgentEvent::Ask { id: 1, ask }));
     let buffer = stage.render(stage.started)?;
     ensure_text(&buffer, "code on that computer.")?;
@@ -6020,6 +6033,38 @@ fn remote_console_names_the_host_and_session_and_mounts_the_right_panel() -> Res
     let buffer = stage.render(stage.started)?;
     ensure_text(&buffer, "Host prod:Deploy console")?;
     check("remote_console", &stage, buffer)
+}
+
+#[test]
+fn a_remote_panel_on_a_pre_quantum_host_says_so_in_its_title() -> Result<()> {
+    use borg_core::{KeyExchange, RemoteChoice, RemoteHostInfo, Side};
+    let mut stage = stage(GridSize { cols: 110, rows: 24 }, Motion::STILL)?;
+    let choice = RemoteChoice {
+        identity: "prod-key".into(),
+        machine: "prod".into(),
+        session: Some("session-id".into()),
+        name: "Deploy".into(),
+        info: RemoteHostInfo { exchange: Some(KeyExchange::PreQuantum), ..Default::default() },
+        ..Default::default()
+    };
+    stage.send(Msg::RemoteCatalog { choices: vec![choice], complete: true });
+    stage.send(Msg::MountRemote {
+        side: Side::Right,
+        machine: "prod".into(),
+        session: "session-id".into(),
+        name: "Deploy".into(),
+    });
+    let generation = stage.state.panel(Side::Right).generation();
+    stage.send(Msg::Batch {
+        side: Side::Right,
+        generation,
+        entries: vec![entry("etc", EntryKind::Dir, 4096, RECENT, false)],
+    });
+    stage.send(Msg::Listed { side: Side::Right, generation, error: None });
+    let buffer = stage.render(stage.started)?;
+    ensure_text(&buffer, "Host prod:Deploy")?;
+    ensure_text(&buffer, " Pre-quantum ")?;
+    check("remote_panel_pre_quantum", &stage, buffer)
 }
 
 #[test]
@@ -7224,7 +7269,7 @@ fn host_reply(
         exchange: Some(if version == CURRENT {
             borg_core::KeyExchange::PostQuantum
         } else {
-            borg_core::KeyExchange::Classic
+            borg_core::KeyExchange::PreQuantum
         }),
     };
     let sessions = (0..sessions)
@@ -7372,7 +7417,7 @@ fn hosts_show_a_card_for_each_paired_host() -> Result<()> {
     let buffer = stage.render(at)?;
     anyhow::ensure!(!stage.state.hosts.expanded, "Alt-W shows the facts beside the cards");
     ensure_text(&buffer, "older than this Borg")?;
-    ensure_text(&buffer, "Classic (X25519)")?;
+    ensure_text(&buffer, "Pre-quantum (X25519)")?;
     check("hosts_details", &stage, buffer)?;
 
     stage.send(Msg::Key(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::ALT))).send(key(KeyCode::Char('v')));

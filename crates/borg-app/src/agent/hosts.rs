@@ -83,8 +83,8 @@ fn host_lines(report: &HostReport) -> Vec<String> {
             }
             match report.key_exchange {
                 Some(KeyExchange::PostQuantum) => first.push_str(" over a post-quantum connection"),
-                Some(KeyExchange::Classic) => {
-                    first.push_str(" over a classic connection (its Borg is too old for post-quantum)")
+                Some(KeyExchange::PreQuantum) => {
+                    first.push_str(" over a pre-quantum connection (its Borg is too old for post-quantum)")
                 }
                 None => {}
             }
@@ -306,7 +306,7 @@ mod tests {
         let older = HostReply {
             info: RemoteHostInfo {
                 version: Some("0.1.0".into()),
-                exchange: Some(KeyExchange::Classic),
+                exchange: Some(KeyExchange::PreQuantum),
                 ..Default::default()
             },
             sessions: Vec::new(),
@@ -318,7 +318,7 @@ mod tests {
         let text = summary(&host_reports(&hosts, now), hosts.cards.len());
         let expected = format!(
             "3 of 3 paired hosts: 2 answering, 1 offline.
-nas (remote:nas): answering over a classic connection (its Borg is too old for post-quantum), Borg 0.1.0 (older than this computer's)
+nas (remote:nas): answering over a pre-quantum connection (its Borg is too old for post-quantum), Borg 0.1.0 (older than this computer's)
   sends no figures: its Borg is too old; updating it adds them
 web-01 (remote:web-01): answering in 38 ms over a post-quantum connection, Borg {}, linux / x86_64
   CPU 13%, load 0.42 0.38 0.30 on 4 cores (11% of the cores), RAM 75% of 8.0 GiB, swap 0 bytes of 2.0 GiB, disk / 97% used, 3.0 GiB free, up 16 days

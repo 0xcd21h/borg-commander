@@ -999,7 +999,8 @@ joins them.
    copies it. The link works once, for ten minutes. Below it is the relay: to use a different
    relay, paste its address there and press Enter to save it and get a link through it.
 2. Run the command in a terminal on your computer, where borg is installed too. It prints a
-   pairing code: six emoji, each with its name, such as `🐱 Cat · 🦁 Lion · 🐎 Horse`.
+   pairing code: six emoji, each with its name, such as `🐱 Cat · 🦁 Lion · 🐎 Horse`. When Borg on
+   the server is too old for post-quantum connections, it says so under the code.
 3. Borg on the server asks whether to pair, showing your computer's name and the code. The
    question comes up at once, even while F3 shows the command as plain text. Choose Yes if the
    codes match. `borg pair` then offers to add the server to Claude Code, as
@@ -1032,11 +1033,20 @@ Connections are post-quantum. Each handshake adds a fresh ML-KEM-768 key exchang
 and the connection's keys hold as long as either of the two does. Someone who records your traffic
 today cannot decrypt it later with a quantum computer. The keys that prove which borg is which stay
 X25519: faking one takes a quantum computer at the moment of the attack, and a recording does not
-help. A borg from before post-quantum connections gets a classic X25519 handshake, and the
-**Encryption** line in the hosts page's details says it is classic. Borg falls back only for such an
-old borg: a server that takes post-quantum connections says so in every classic handshake, and Borg
-then refuses to continue, since someone on the way may have stopped the post-quantum one. Once you
-update Borg on the server, its next connection is post-quantum.
+help. A borg from before post-quantum connections gets a pre-quantum X25519 handshake. Borg falls
+back only for such an old borg: a server that takes post-quantum connections says so in every
+pre-quantum handshake, and Borg then refuses to continue, since someone on the way may have stopped
+the post-quantum one. Once you update Borg on the server, its next connection is post-quantum.
+
+Borg marks every pre-quantum connection, so you can see which borgs to update:
+
+- `borg pair` says so under the pairing code, and the pairing question on the server says so when
+  the computer's Borg is the old one.
+- On the hosts page, the host's card has a **Pre-quantum** tag on its bottom edge, the table shows
+  its Borg version in the warning color, and the **Encryption** line in its details says it is
+  pre-quantum.
+- A remote panel shows **Pre-quantum** in its title, after the host and session.
+- A mirror's status line starts with **PRE-QUANTUM**.
 
 Calls from another computer can read without asking, just like local ones; turn on "ask before
 another computer reads" in Options → Plugins to make those reads wait for approval too. Borg keeps
@@ -1282,7 +1292,8 @@ when the watcher has warnings nobody read. It turns to the alert color at twice 
 froze a process. ● marks a host that answers and ◌ one Borg still waits for. ◐ marks a host that
 stopped answering: its card keeps the last figures, says how long the host has been quiet, and
 shows their age on its bottom border once they are 15 seconds old. A host running an older Borg
-shows ↑ after its version. A Borg too old to send figures says so on its card; press **U** to update
+shows ↑ after its version, and **Pre-quantum** on its bottom border when it is too old for
+post-quantum connections. A Borg too old to send figures says so on its card; press **U** to update
 it.
 
 Hosts the relay reports as offline leave the cards and line up at the bottom, each with the time
@@ -1321,7 +1332,8 @@ through the borg on your computer, so `borg mcp remote NAME`, which reaches one 
 `borg mirror MACHINE:SESSION` shows the remote session's live screen in your local terminal;
 Alt+Shift+M opens the same mirror from a local Borg with a remote panel. **Ctrl-G** (hold Control
 and press G) leaves the mirror and returns to the local panels, as does a click on the banner at
-the bottom. The line above it shows who has control; Ctrl-] also exits.
+the bottom. The line above it shows who has control; Ctrl-] also exits. When the host's Borg is too
+old for post-quantum connections, that line starts with **PRE-QUANTUM**.
 
 A regular `borg` or `borg --session NAME` can be mirrored while it runs, without the background
 service. Its own terminal stays visible, and any keyboard or mouse input there takes control back

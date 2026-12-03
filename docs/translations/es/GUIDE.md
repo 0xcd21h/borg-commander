@@ -1088,7 +1088,8 @@ hacia fuera a un relay, y el relay los une.
    través de él.
 2. Ejecuta el comando en un terminal de tu computadora, donde también esté instalado borg. Muestra
    un código de emparejamiento: seis emojis, cada uno con su nombre, como
-   `🐱 Cat · 🦁 Lion · 🐎 Horse`.
+   `🐱 Cat · 🦁 Lion · 🐎 Horse`. Cuando Borg en el servidor es demasiado antiguo para conexiones
+   poscuánticas, lo indica debajo del código.
 3. El borg del servidor pregunta si quieres emparejar, y muestra el nombre de tu computadora y el
    código. La pregunta aparece enseguida, incluso mientras F3 muestra el comando como texto. Elige
    Sí si los códigos coinciden. Después, `borg pair` ofrece añadir el servidor a
@@ -1124,11 +1125,21 @@ ML-KEM-768 nuevo, y las claves de la conexión se mantienen seguras mientras lo 
 los dos. Quien grabe tu tráfico hoy no podrá descifrarlo más adelante con una computadora cuántica.
 Las claves que prueban qué borg es cuál siguen siendo X25519: falsificar una exige una computadora
 cuántica en el momento del ataque, y una grabación no sirve de nada. Un borg anterior a las
-conexiones poscuánticas recibe un intercambio X25519 clásico, y la línea **Cifrado** en los detalles
-de la página de hosts indica que es clásico. Borg solo recurre al clásico con un borg así de
-antiguo: un servidor que acepta conexiones poscuánticas lo indica en cada intercambio clásico, y
-Borg se niega entonces a continuar, porque alguien en el camino puede haber detenido el poscuántico.
-En cuanto actualizas Borg en el servidor, su siguiente conexión es poscuántica.
+conexiones poscuánticas recibe un intercambio X25519 precuántico. Borg solo recurre al precuántico
+con un borg así de antiguo: un servidor que acepta conexiones poscuánticas lo indica en cada
+intercambio precuántico, y Borg se niega entonces a continuar, porque alguien en el camino puede
+haber detenido el poscuántico. En cuanto actualizas Borg en el servidor, su siguiente conexión es
+poscuántica.
+
+Borg marca cada conexión precuántica, para que veas qué borgs actualizar:
+
+- `borg pair` lo indica debajo del código de emparejamiento, y la pregunta de emparejamiento en el
+  servidor lo indica cuando el Borg antiguo es el de la computadora.
+- En la página de hosts, la tarjeta del host lleva la etiqueta **Precuántico** en su borde inferior,
+  la tabla muestra su versión de Borg en el color de aviso y la línea **Cifrado** de sus detalles
+  indica que es precuántico.
+- Un panel remoto muestra **Precuántico** en su título, después del host y la sesión.
+- La línea de estado de un espejo empieza por **PRECUÁNTICA**.
 
 Las llamadas desde otra computadora pueden leer sin preguntar, igual que las locales; activa
 "preguntar antes de que otra computadora lea" en Opciones → Complementos para que esas lecturas
@@ -1394,7 +1405,8 @@ alertas sin leer, o cuando el vigilante ha congelado un proceso. ● marca un ho
 cuya respuesta Borg aún espera. ◐ marca un host que ha dejado de responder: su tarjeta conserva las
 últimas cifras, indica cuánto tiempo lleva callado el host y muestra la antigüedad de las cifras en
 su borde inferior a partir de los 15 segundos. Un host con un Borg más antiguo muestra ↑ después de
-su versión. Un Borg demasiado antiguo para enviar cifras lo indica en su tarjeta; pulsa **U** para
+su versión, y **Precuántico** en su borde inferior cuando es demasiado antiguo para conexiones
+poscuánticas. Un Borg demasiado antiguo para enviar cifras lo indica en su tarjeta; pulsa **U** para
 actualizarlo.
 
 Los hosts que el relay da por desconectados salen de las tarjetas y se agrupan en una línea abajo,
@@ -1436,8 +1448,9 @@ computadora, así que `borg mcp remote NAME`, que llega a un solo host, no la in
 `borg mirror MACHINE:SESSION` muestra la pantalla en vivo de la sesión remota en tu terminal local;
 Alt+Shift+M abre el mismo espejo desde un Borg local con un panel remoto. **Ctrl-G** (mantén
 pulsado Control y pulsa G) sale del espejo y vuelve a los paneles locales, igual que un clic en el
-banner de la parte inferior. La línea de encima indica quién tiene el control; Ctrl-] también
-sale.
+banner de la parte inferior. La línea de encima indica quién tiene el control; Ctrl-] también sale.
+Cuando el Borg del host es demasiado antiguo para conexiones poscuánticas, esa línea empieza por
+**PRECUÁNTICA**.
 
 Un `borg` normal o un `borg --session NAME` se puede reflejar mientras se ejecuta, sin el servicio
 en segundo plano. Su propio terminal sigue visible, y cualquier entrada de teclado o ratón en él

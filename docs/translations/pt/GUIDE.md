@@ -1089,7 +1089,8 @@ ligam a um relay, e o relay junta-os.
    através dele.
 2. Execute o comando num terminal do seu computador, onde o borg também esteja instalado. É
    apresentado um código de emparelhamento: seis emojis, cada um com o seu nome, como
-   `🐱 Cat · 🦁 Lion · 🐎 Horse`.
+   `🐱 Cat · 🦁 Lion · 🐎 Horse`. Quando o Borg no servidor é demasiado antigo para ligações
+   pós-quânticas, indica-o por baixo do código.
 3. O borg do servidor pergunta se quer emparelhar, mostrando o nome do seu computador e o código.
    A pergunta aparece de imediato, mesmo enquanto F3 mostra o comando em texto simples.
    Escolha Sim se os códigos coincidirem. Em seguida, `borg pair` propõe acrescentar o servidor ao
@@ -1125,11 +1126,21 @@ As ligações são pós-quânticas. Cada handshake junta uma troca de chaves ML-
 e as chaves da ligação mantêm-se seguras enquanto uma das duas o estiver. Quem gravar o seu tráfego
 hoje não o consegue decifrar mais tarde com um computador quântico. As chaves que provam qual borg é
 qual continuam a ser X25519: falsificar uma exige um computador quântico no momento do ataque, e uma
-gravação não ajuda. Um borg anterior às ligações pós-quânticas recebe um handshake X25519 clássico,
-e a linha **Cifragem** nos detalhes da página de hosts indica que é clássica. O Borg só recorre ao
-clássico com um borg assim antigo: um servidor que aceita ligações pós-quânticas di-lo em cada
-handshake clássico, e o Borg recusa-se então a continuar, porque alguém pelo caminho pode ter
-travado o pós-quântico. Depois de atualizar o Borg no servidor, a ligação seguinte é pós-quântica.
+gravação não ajuda. Um borg anterior às ligações pós-quânticas recebe um handshake X25519
+pré-quântico. O Borg só recorre ao pré-quântico com um borg assim antigo: um servidor que aceita
+ligações pós-quânticas di-lo em cada handshake pré-quântico, e o Borg recusa-se então a continuar,
+porque alguém pelo caminho pode ter travado o pós-quântico. Depois de atualizar o Borg no servidor,
+a ligação seguinte é pós-quântica.
+
+O Borg assinala cada ligação pré-quântica, para que veja que borgs deve atualizar:
+
+- `borg pair` indica-o por baixo do código de emparelhamento, e a pergunta de emparelhamento no
+  servidor indica-o quando o Borg antigo é o do computador.
+- Na página de hosts, o cartão do host tem a etiqueta **Pré-quântica** na margem inferior, a tabela
+  mostra a versão do Borg na cor de aviso, e a linha **Cifragem** nos detalhes indica que é
+  pré-quântica.
+- Um painel remoto mostra **Pré-quântica** no título, depois do host e da sessão.
+- A linha de estado de um espelho começa com **PRÉ-QUÂNTICA**.
 
 Os pedidos vindos de outro computador podem ler sem pedir autorização, tal como os locais; ative
 "perguntar antes de outro computador ler" em Opções → Plugins para que também essas leituras
@@ -1394,8 +1405,9 @@ dessa carga, com 95% de RAM ou de disco, com menos de 1 GiB livre no disco, com 
 quando o observador congelou um processo. ● marca um host que responde e ◌ um host cuja resposta o
 Borg ainda espera. ◐ marca um host que deixou de responder: o cartão mantém os últimos números,
 indica há quanto tempo o host está calado e mostra a idade desses números no rebordo inferior a
-partir dos 15 segundos. Um host com um Borg mais antigo mostra ↑ depois da versão. Um Borg demasiado
-antigo para enviar números indica-o no cartão; prima **U** para o atualizar.
+partir dos 15 segundos. Um host com um Borg mais antigo mostra ↑ depois da versão, e
+**Pré-quântica** na margem inferior quando é demasiado antigo para ligações pós-quânticas. Um Borg
+demasiado antigo para enviar números indica-o no cartão; prima **U** para o atualizar.
 
 Os hosts que o relay indica como desligados saem dos cartões e ficam numa linha em baixo, cada um
 com a hora a que respondeu pela última vez. O Borg guarda essas horas em `hosts-seen.json` na pasta
@@ -1435,7 +1447,8 @@ estruturado. A ferramenta chega a todos os hosts através do borg no seu computa
 `borg mirror MACHINE:SESSION` mostra o ecrã em direto da sessão remota no seu terminal local;
 Alt+Shift+M abre o mesmo espelho a partir de um Borg local com um painel remoto. **Ctrl-G** (mantenha
 Control premido e prima G) sai do espelho e volta aos painéis locais, tal como um clique na faixa
-na parte inferior. A linha acima dela indica quem tem o controlo; Ctrl-] também sai.
+na parte inferior. A linha acima dela indica quem tem o controlo; Ctrl-] também sai. Quando o Borg
+do host é demasiado antigo para ligações pós-quânticas, essa linha começa com **PRÉ-QUÂNTICA**.
 
 Um `borg` normal ou `borg --session NAME` pode ser espelhado enquanto corre, sem o serviço em
 segundo plano. O terminal original continua visível, e qualquer entrada de teclado ou rato nele

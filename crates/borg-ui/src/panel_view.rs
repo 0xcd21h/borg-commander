@@ -130,7 +130,7 @@ pub fn draw_panel(scene: &PanelScene<'_>, look: &Look<'_>, buf: &mut Buffer) -> 
     let area = scene.area;
     let (border, title_style) =
         if scene.active { (styles.border_active, styles.title_active) } else { (styles.border, styles.title) };
-    let title = title(scene, title_style, styles.separator, styles.cursor);
+    let title = title(scene, title_style, styles.separator, styles.cursor, styles.notice);
     let (footer, shiny) = match scene.find {
         Some((find, counts)) => (find_bar(find, counts, usize::from(area.width).saturating_sub(4), look), None),
         None => footer(scene, look),
@@ -191,8 +191,9 @@ fn find_bar<'a>(find: &Find, (current, total): (usize, usize), room: usize, look
 }
 
 /// The folder path as breadcrumbs. Container, remote and archive panels lead with their
-/// source, so they never pass for a local folder.
-fn title<'a>(scene: &PanelScene<'_>, style: Style, separator: Style, badge: Style) -> Line<'a> {
+/// source, so they never pass for a local folder, and a remote one says when its connection is
+/// pre-quantum.
+fn title<'a>(scene: &PanelScene<'_>, style: Style, separator: Style, badge: Style, warning: Style) -> Line<'a> {
     let mount = scene.panel.mount.as_ref();
     let volume = scene.panel.volume.as_ref();
     let vault = scene.panel.vault.as_ref();
@@ -209,7 +210,13 @@ fn title<'a>(scene: &PanelScene<'_>, style: Style, separator: Style, badge: Styl
         })
         .or_else(|| scene.panel.archive.as_ref().map(|archive| format!(" {ARCHIVE_MARK} {} ", archive.label())))
         .or_else(|| scene.client_of_remote.then(|| format!(" {REMOTE_MARK} {} ", tr!(panel_remote_client))));
-    let reserved = label.as_ref().map_or(0, |label| label.width() + 1);
+    let pre_quantum = scene
+        .panel
+        .remote_mount
+        .as_ref()
+        .filter(|remote| scene.state.pre_quantum_host(&remote.machine))
+        .map(|_| tr!(hosts_pre_quantum_tag).to_owned());
+    let reserved = [&label, &pre_quantum].into_iter().flatten().map(|label| label.width() + 1).sum::<usize>();
     let width = usize::from(scene.area.width).saturating_sub(TITLE_PADDING * 2 + reserved);
     let home = if mount.is_some() || scene.panel.remote_mount.is_some() { None } else { scene.home };
     let crumbs = match (volume, vault) {
@@ -227,7 +234,15 @@ fn title<'a>(scene: &PanelScene<'_>, style: Style, separator: Style, badge: Styl
     });
     let pad = || Span::styled(" ", style);
     let badge = label.into_iter().flat_map(|label| [Span::styled(label, badge), pad()]);
-    Line::from(std::iter::once(pad()).chain(badge).chain(spans).chain(std::iter::once(pad())).collect::<Vec<_>>())
+    let warning = pre_quantum.into_iter().flat_map(|tag| [Span::styled(tag, warning), pad()]);
+    Line::from(
+        std::iter::once(pad())
+            .chain(badge)
+            .chain(warning)
+            .chain(spans)
+            .chain(std::iter::once(pad()))
+            .collect::<Vec<_>>(),
+    )
 }
 
 fn footer<'a>(scene: &PanelScene<'_>, look: &Look<'_>) -> (Line<'a>, Option<Gradient>) {

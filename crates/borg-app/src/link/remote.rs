@@ -7,7 +7,7 @@ use super::{
 };
 use crate::agent::{Call, Reply};
 use anyhow::{Context, Result, bail};
-use borg_link::{Channel, Identity, PairingCode, PairingLink, PublicKey, Relay, hex, unhex};
+use borg_link::{Channel, Exchange, Identity, PairingCode, PairingLink, PublicKey, Relay, hex, unhex};
 use serde::Deserialize;
 use serde_json::json;
 use std::{
@@ -18,8 +18,9 @@ use std::{
 const ROUNDS: usize = 3;
 
 /// The computer's side: pairs with the server a link names. The user approves it in borg on
-/// the server, comparing the code `shown` here; then the server is saved by name.
-pub async fn pair(state: &Path, link: &str, shown: impl FnOnce(&PairingCode)) -> Result<Server> {
+/// the server, comparing the code `shown` here with how the handshake agreed on its keys; then
+/// the server is saved by name.
+pub async fn pair(state: &Path, link: &str, shown: impl FnOnce(&PairingCode, Exchange)) -> Result<Server> {
     let link = PairingLink::parse(link).context("that is not a borg pairing link")?;
     let keys = computer_keys(state).await?;
     let identity = &keys.current;
@@ -27,7 +28,7 @@ pub async fn pair(state: &Path, link: &str, shown: impl FnOnce(&PairingCode)) ->
     let mut channel =
         super::handshake::open(&link.relay, &link.server, identity, &hello, &borg_link::fingerprint(&link.server))
             .await?;
-    shown(&channel.pairing_code());
+    shown(&channel.pairing_code(), channel.exchange());
     let reply = tokio::time::timeout(APPROVAL_WAIT + Duration::from_secs(30), channel.recv())
         .await
         .context("no answer from borg on the server")??
@@ -70,7 +71,7 @@ impl Remote {
     pub fn exchange(&self) -> borg_core::KeyExchange {
         match self.channel.exchange() {
             borg_link::Exchange::PostQuantum => borg_core::KeyExchange::PostQuantum,
-            borg_link::Exchange::Classic => borg_core::KeyExchange::Classic,
+            borg_link::Exchange::Classic => borg_core::KeyExchange::PreQuantum,
         }
     }
 

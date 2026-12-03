@@ -354,9 +354,9 @@ mod tests {
         let text = json!({"version": "0.11.4", "os": "linux", "arch": "aarch64", "service": false, "sessions": []})
             .to_string();
         let reply = Reply::ok(text);
-        let read = read(&server("k"), &reply, Duration::ZERO, KeyExchange::Classic).unwrap();
+        let read = read(&server("k"), &reply, Duration::ZERO, KeyExchange::PreQuantum).unwrap();
         assert_eq!(read.figures, None);
-        assert_eq!(read.info.exchange, Some(KeyExchange::Classic));
+        assert_eq!(read.info.exchange, Some(KeyExchange::PreQuantum));
         assert!(read.sessions.is_empty());
     }
 }

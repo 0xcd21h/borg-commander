@@ -136,6 +136,11 @@ impl HostCard {
         (age >= STALE_AFTER).then_some(age)
     }
 
+    /// Whether the last connection to the host was pre-quantum, its Borg being too old.
+    pub fn pre_quantum(&self) -> bool {
+        self.info.exchange == Some(crate::KeyExchange::PreQuantum)
+    }
+
     /// Whether the host runs a Borg older than this one.
     pub fn older(&self) -> bool {
         self.info.version.as_deref().is_some_and(|version| older_than(version, env!("CARGO_PKG_VERSION")))
@@ -343,6 +348,11 @@ impl Hosts {
         self.rebuild();
     }
 
+    /// The identity of the paired host named `machine`.
+    pub fn identity_of(&self, machine: &str) -> Option<&str> {
+        self.cards.iter().find(|card| card.machine == machine).map(|card| card.identity.as_str())
+    }
+
     /// What a host answered, or that it did not.
     pub fn answer(&mut self, identity: &str, answer: HostHeard, now: Instant) {
         let Some(card) = self.cards.iter_mut().find(|card| card.identity == identity) else { return };
@@ -450,6 +460,11 @@ pub(crate) fn listed(state: &mut AppState, result: Result<Vec<PairedHost>, Strin
 }
 
 pub(crate) fn answered(state: &mut AppState, identity: &str, answer: HostHeard, now: Instant) {
+    if let HostHeard::Answered(reply) = &answer
+        && let Some(exchange) = reply.info.exchange
+    {
+        state.remote_exchanges.insert(identity.to_owned(), exchange);
+    }
     state.hosts.answer(identity, answer, now);
 }
 

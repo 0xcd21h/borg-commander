@@ -23,7 +23,7 @@ pub enum KeyExchange {
     /// X25519 together with ML-KEM-768, safe from a quantum computer later.
     PostQuantum,
     /// X25519 alone, with a host whose Borg is from before post-quantum connections.
-    Classic,
+    PreQuantum,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -610,6 +610,9 @@ pub(crate) fn catalog(state: &mut AppState, mut choices: Vec<RemoteChoice>, comp
     for choice in &mut choices {
         if !choice.identity.is_empty() {
             state.remote_identities.insert(choice.machine.clone(), choice.identity.clone());
+            if let Some(exchange) = choice.info.exchange {
+                state.remote_exchanges.insert(choice.identity.clone(), exchange);
+            }
         }
         state.remote_names.apply(choice);
     }

@@ -212,6 +212,10 @@ fn draw_card(card: &HostCard, selected: bool, look: &Look<'_>, area: Rect, now: 
     if !version.is_empty() {
         block = block.title(Line::styled(format!(" {version} "), dim(theme)).right_aligned());
     }
+    if card.pre_quantum() {
+        let tag = tr!(hosts_pre_quantum_tag);
+        block = block.title_bottom(Line::styled(format!(" {tag} "), styles.notice).left_aligned());
+    }
     if let Some(age) = card.stale(now) {
         let age = tr!(hosts_age, time = format::span(age));
         block = block.title_bottom(Line::styled(format!(" {age} "), dim(theme)).right_aligned());

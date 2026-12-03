@@ -8,10 +8,10 @@ expression: describe(&buffer)
 │┏ ● ci-runner ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 0.11.4 ↑ ┓││            update it.                                    │
 │┃ CPU  ██████████████████████████████ 100%  ~6 waiting   ┃││Relay       wss://relay.example                           │
 │┃ RAM  █████████████████████████████─  97%  31G/32G      ┃││Round trip  38 ms                                         │
-│┃ Disk ████████████████████──────────  67%  80G free     ┃││Encryption  Classic (X25519): Borg there is too old for   │
-│┃ Watcher on, nothing unread                             ┃││            post-quantum                                  │
+│┃ Disk ████████████████████──────────  67%  80G free     ┃││Encryption  Pre-quantum (X25519): Borg there is too old   │
+│┃ Watcher on, nothing unread                             ┃││            for post-quantum                              │
 │┃ 1 of 14 containers unhealthy · Up 16 days              ┃││Sessions    main                                          │
-│┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛││Answered    2026-01-15 11:53:20 UTC                       │
+│┗ Pre-quantum ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛││Answered    2026-01-15 11:53:20 UTC                       │
 │╭ ● db-01 ──────────────────────────────────────── 1.4.2 ╮││                                                          │
 ││ CPU  ██████████████████████████▍───  88%  load 58%     │││Up          16 days, 1 hour                               │
 ││ RAM  █████████████████████▌────────  72%  23G/32G      │││CPU         100%                                          │

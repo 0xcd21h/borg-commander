@@ -51,8 +51,8 @@ pub(super) fn draw(hosts: &Hosts, look: &Look<'_>, rect: Rect, clock: &Zoned, no
     }
     match card.info.exchange {
         Some(KeyExchange::PostQuantum) => facts.add(buf, tr!(hosts_encryption_label), tr!(hosts_post_quantum), None),
-        Some(KeyExchange::Classic) => {
-            facts.add(buf, tr!(hosts_encryption_label), tr!(hosts_classic), Some(theme.styles.notice))
+        Some(KeyExchange::PreQuantum) => {
+            facts.add(buf, tr!(hosts_encryption_label), tr!(hosts_pre_quantum), Some(theme.styles.notice))
         }
         None => {}
     }

@@ -448,3 +448,29 @@ fn what_a_host_says_about_itself_stays_on_one_line_and_short() {
     assert!(web.sessions.iter().all(|session| !session.target.contains(' ')), "an ID with a space is left out");
     assert_eq!(named("db").error.as_deref(), Some("refused web-01: offline"));
 }
+
+#[test]
+fn a_host_that_answers_over_a_pre_quantum_connection_is_marked_until_it_answers_post_quantum() {
+    let (mut state, now) = opened(&["web-01", "nas"]);
+    assert!(!state.pre_quantum_host("nas"));
+    let over = |exchange| {
+        let HostHeard::Answered(mut said) = reply("nas", 1, None) else { unreachable!() };
+        said.info.exchange = Some(exchange);
+        HostHeard::Answered(said)
+    };
+    answer(&mut state, "nas", over(crate::KeyExchange::PreQuantum), now);
+    assert!(state.pre_quantum_host("nas"));
+    assert!(!state.pre_quantum_host("web-01"));
+    answer(&mut state, "nas", over(crate::KeyExchange::PostQuantum), now);
+    assert!(!state.pre_quantum_host("nas"));
+}
+
+#[test]
+fn the_remote_hosts_list_marks_a_pre_quantum_host() {
+    let (mut state, now) = state();
+    let mut choice = session("prod", "s0");
+    choice.info.exchange = Some(crate::KeyExchange::PreQuantum);
+    update(&mut state, Msg::RemoteCatalog { choices: vec![choice, session("web-01", "s0")], complete: true }, now);
+    assert!(state.pre_quantum_host("prod"));
+    assert!(!state.pre_quantum_host("web-01"));
+}

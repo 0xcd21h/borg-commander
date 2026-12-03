@@ -754,8 +754,11 @@ turns it into `borg_link::Downgraded`. `link::handshake::settle` tries post-quan
 classic, and refuses a classic handshake that comes back `Downgraded` after a post-quantum one
 failed. A server that answered a classic handshake without the payload gets classic first for 10
 minutes in that process; a `Downgraded` answer then sends Borg straight back to post-quantum.
-`Channel::exchange` reports which handshake a channel used, and the hosts page and the `hosts`
-tool show it.
+`Channel::exchange` reports which handshake a channel used. The interface calls a classic one
+pre-quantum (`borg_core::KeyExchange::PreQuantum`) and marks it on the hosts page, in a remote
+panel's title, on a mirror's status line, at both ends of a pairing and in the `hosts` tool.
+`AppState::remote_exchanges` keeps the last one per host identity, from the remote hosts list and
+the hosts page.
 
 Mirror display and input use separate tasks and connections. Input bursts are batched in a
 bounded queue; frame requests wait on the host for new PTY output, outside the service loop

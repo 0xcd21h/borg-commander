@@ -191,7 +191,7 @@ fn value(card: &HostCard, field: Field, look: &Look<'_>, clock: &Zoned, now: Ins
             })
         }
         Field::Version => {
-            let style = card.older().then(|| dim(theme));
+            let style = if card.pre_quantum() { Some(theme.styles.notice) } else { card.older().then(|| dim(theme)) };
             (version_text(card), style)
         }
         Field::Seen => match &card.reach {
