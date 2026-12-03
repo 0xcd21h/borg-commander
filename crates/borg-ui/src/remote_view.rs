@@ -288,6 +288,7 @@ mod tests {
                     service: Some(true),
                     latency_ms: Some(42),
                     relay: "wss://relay.test".into(),
+                    exchange: None,
                 },
                 ..Default::default()
             }],

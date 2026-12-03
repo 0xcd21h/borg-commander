@@ -1094,7 +1094,8 @@ ligam a um relay, e o relay junta-os.
    através dele.
 2. Execute o comando num terminal do seu computador, onde o borg também esteja instalado. É
    apresentado um código de emparelhamento: seis emojis, cada um com o seu nome, como
-   `🐱 Cat · 🦁 Lion · 🐎 Horse`.
+   `🐱 Cat · 🦁 Lion · 🐎 Horse`. Quando o Borg no servidor é demasiado antigo para ligações
+   pós-quânticas, indica-o por baixo do código.
 3. O borg do servidor pergunta se quer emparelhar, mostrando o nome do seu computador e o código.
    A pergunta aparece de imediato, mesmo enquanto F3 mostra o comando em texto simples.
    Escolha Sim se os códigos coincidirem. Em seguida, `borg pair` propõe acrescentar o servidor ao
@@ -1124,11 +1125,33 @@ de computador própria. Só o utilizador pode ler ambas. A chave de servidor é 
 porta-chaves de início de sessão, e no Linux o ficheiro é selado com uma palavra-passe (consulte
 [Chaves de computador](#computer-keys)). O emparelhamento troca as chaves públicas, e cada ligação
 abre com um handshake Noise IK associado a elas, pelo que o relay só reencaminha texto cifrado e não
-consegue responder em nome de nenhum dos borgs. Os pedidos vindos de outro computador podem ler sem
-pedir autorização, tal como os locais; ative "perguntar antes de outro computador ler" em Opções →
-Plugins para que também essas leituras aguardem aprovação. O Borg não mantém nenhuma ligação ao
-relay a menos que esteja emparelhado ou a mostrar uma ligação de emparelhamento, e não mantém
-nenhuma quando o borg cloud está desativado em Opções → Plugins.
+consegue responder em nome de nenhum dos borgs.
+
+As ligações são pós-quânticas. Cada handshake junta uma troca de chaves ML-KEM-768 nova à de X25519,
+e as chaves da ligação mantêm-se seguras enquanto uma das duas o estiver. Quem gravar o seu tráfego
+hoje não o consegue decifrar mais tarde com um computador quântico. As chaves que provam qual borg é
+qual continuam a ser X25519: falsificar uma exige um computador quântico no momento do ataque, e uma
+gravação não ajuda. Um borg anterior às ligações pós-quânticas recebe um handshake X25519
+pré-quântico. O Borg só recorre ao pré-quântico com um borg assim antigo: um servidor que aceita
+ligações pós-quânticas di-lo em cada handshake pré-quântico, e o Borg recusa-se então a continuar,
+porque alguém pelo caminho pode ter travado o pós-quântico. Depois de atualizar o Borg no servidor,
+a ligação seguinte é pós-quântica.
+
+O Borg assinala cada ligação pré-quântica, para que veja que borgs deve atualizar:
+
+- `borg pair` indica-o por baixo do código de emparelhamento, e a pergunta de emparelhamento no
+  servidor indica-o quando o Borg antigo é o do computador.
+- Na página de hosts, o cartão do host tem a etiqueta **Pré-quântica** na margem inferior, a tabela
+  mostra a versão do Borg na cor de aviso, e a linha **Cifragem** nos detalhes indica que é
+  pré-quântica.
+- Um painel remoto mostra **Pré-quântica** no título, depois do host e da sessão.
+- A linha de estado de um espelho começa com **PRÉ-QUÂNTICA**.
+
+Os pedidos vindos de outro computador podem ler sem pedir autorização, tal como os locais; ative
+"perguntar antes de outro computador ler" em Opções → Plugins para que também essas leituras
+aguardem aprovação. O Borg não mantém nenhuma ligação ao relay a menos que esteja emparelhado ou a
+mostrar uma ligação de emparelhamento, e não mantém nenhuma quando o borg cloud está desativado em
+Opções → Plugins.
 
 O Borg guarda o relay na configuração como `relay = "wss://relay.example.com"`. Um computador chega
 ao servidor através do relay pelo qual emparelhou, por isso, depois de o servidor mudar de relay,
@@ -1188,6 +1211,9 @@ usar o seu agente consegue obter a mesma assinatura: se o reencaminhar com `ssh 
 máquina remota pode usá-lo enquanto estiver ligado e, com uma cópia do ficheiro selado, desbloquear
 esta chave. Reencaminhe o agente apenas para máquinas de confiança, ou deixe isto desligado.
 `borg unlock --no-ssh-agent` volta a desligá-lo.
+A palavra-passe resiste a um computador quântico, e a assinatura do agente não: com uma cópia do
+ficheiro selado e um computador quântico, alguém poderia reconstruir a assinatura a partir da sua
+chave pública SSH.
 
 `borg pair --new-key` dá a este computador uma chave nova, e cada servidor aceita-a na próxima vez
 que o Borg se ligar a ele. Até todos a terem, o Borg guarda também a chave antiga, e `borg pair`
@@ -1384,8 +1410,9 @@ dessa carga, com 95% de RAM ou de disco, com menos de 1 GiB livre no disco, com 
 quando o observador congelou um processo. ● marca um host que responde e ◌ um host cuja resposta o
 Borg ainda espera. ◐ marca um host que deixou de responder: o cartão mantém os últimos números,
 indica há quanto tempo o host está calado e mostra a idade desses números no rebordo inferior a
-partir dos 15 segundos. Um host com um Borg mais antigo mostra ↑ depois da versão. Um Borg demasiado
-antigo para enviar números indica-o no cartão; prima **U** para o atualizar.
+partir dos 15 segundos. Um host com um Borg mais antigo mostra ↑ depois da versão, e
+**Pré-quântica** na margem inferior quando é demasiado antigo para ligações pós-quânticas. Um Borg
+demasiado antigo para enviar números indica-o no cartão; prima **U** para o atualizar.
 
 Os hosts que o relay indica como desligados saem dos cartões e ficam numa linha em baixo, cada um
 com a hora a que respondeu pela última vez. O Borg guarda essas horas em `hosts-seen.json` na pasta
@@ -1397,8 +1424,8 @@ Enter e M mostram primeiro o seletor apenas com as sessões desse host. **R** vo
 os hosts de imediato, **/** filtra por nome, versão do Borg ou sistema, e **V** muda para uma tabela
 com uma linha por host, incluindo os desligados. Um painel demasiado estreito ou baixo para um
 cartão também mostra a tabela. **Alt-W** dá à página metade da largura e mostra os detalhes do host
-selecionado ao lado dos cartões: o sistema, o relay, o tempo de ida e volta, as sessões, quando
-respondeu pela última vez e cada número por extenso.
+selecionado ao lado dos cartões: o sistema, o relay, o tempo de ida e volta, a cifragem, as sessões,
+quando respondeu pela última vez e cada número por extenso.
 
 Os números viajam pelo borg cloud como qualquer outra chamada, cifrados de ponta a ponta. São
 números e contagens: os totais da máquina para CPU, carga, memória e swap, o tamanho e o espaço
@@ -1425,7 +1452,8 @@ estruturado. A ferramenta chega a todos os hosts através do borg no seu computa
 `borg mirror MACHINE:SESSION` mostra o ecrã em direto da sessão remota no seu terminal local;
 Alt+Shift+M abre o mesmo espelho a partir de um Borg local com um painel remoto. **Ctrl-G** (mantenha
 Control premido e prima G) sai do espelho e volta aos painéis locais, tal como um clique na faixa
-na parte inferior. A linha acima dela indica quem tem o controlo; Ctrl-] também sai.
+na parte inferior. A linha acima dela indica quem tem o controlo; Ctrl-] também sai. Quando o Borg
+do host é demasiado antigo para ligações pós-quânticas, essa linha começa com **PRÉ-QUÂNTICA**.
 
 Um `borg` normal ou `borg --session NAME` pode ser espelhado enquanto corre, sem o serviço em
 segundo plano. O terminal original continua visível, e qualquer entrada de teclado ou rato nele
@@ -1904,13 +1932,19 @@ cujo fator de trabalho precisa de mais de metade da memória livre não abre; o 
 trabalho até 22, que precisam de 4 GiB. Um ficheiro cifrado para uma chave age indica que uma
 palavra-passe não o consegue abrir.
 
+Os dois formatos transformam a palavra-passe numa chave de 256 bits e não usam criptografia de chave
+pública, que é a parte que um computador quântico quebra. Perante um, o que conta é a força da
+palavra-passe, como hoje.
+
 ### Cofres
 
 Um cofre guarda uma pasta de ficheiros sensíveis, como documentos médicos ou financeiros, cifrada no
-disco e só a abre enquanto precisa dela. O Borg usa o [gocryptfs](https://github.com/rfjakob/gocryptfs)
-para isso. A pasta do cofre contém um ficheiro cifrado por cada ficheiro lá dentro, por isso
-sincroniza-se e entra nas cópias de segurança como qualquer outra pasta, e o gocryptfs abre-a tanto
-no Linux como no macOS.
+disco e só a abre enquanto precisa dela. O Borg usa o
+[gocryptfs](https://github.com/rfjakob/gocryptfs) para isso. A pasta do cofre contém um ficheiro
+cifrado por cada ficheiro lá dentro, por isso sincroniza-se e entra nas cópias de segurança como
+qualquer outra pasta, e o gocryptfs abre-a tanto no Linux como no macOS. O gocryptfs transforma a
+palavra-passe numa chave com scrypt e cifra com AES-256-GCM, por isso um cofre resiste a um
+computador quântico tão bem como um ficheiro cifrado.
 
 **Criar cofre…** no menu Cifragem pede o nome do novo cofre e depois a palavra-passe duas vezes, em
 campos que escondem o que escreve. O Borg cria o cofre na pasta do painel ativo, abre-o e mostra a

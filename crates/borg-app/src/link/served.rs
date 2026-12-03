@@ -13,7 +13,9 @@ use crate::{
 };
 use anyhow::{Context, Result};
 use borg_core::{AgentEvent, Msg};
-use borg_link::{Channel, Identity, KEY_LEN, PublicKey, Relay, SECRET_LEN, fingerprint, hex, relay, respond, unhex};
+use borg_link::{
+    Channel, Exchange, Identity, KEY_LEN, PublicKey, Relay, SECRET_LEN, fingerprint, hex, relay, respond, unhex,
+};
 use serde_json::json;
 use std::{
     collections::HashMap,
@@ -183,7 +185,11 @@ impl Served {
         let key = *channel.peer();
         let (reply, answer) = oneshot::channel();
         let code = channel.pairing_code();
-        let ask = Call::new(PAIR_CALL, json!({ "name": name, "code": code.rows(true), "names": code.rows(false) }));
+        let pre_quantum = channel.exchange() == Exchange::Classic;
+        let ask = Call::new(
+            PAIR_CALL,
+            json!({ "name": name, "code": code.rows(true), "names": code.rows(false), "pre_quantum": pre_quantum }),
+        );
         self.calls.send((ask, reply)).context("borg closed")?;
         let approved = tokio::select! {
             answered = tokio::time::timeout(APPROVAL_WAIT, answer) => matches!(answered, Ok(Ok(reply)) if reply.ok),

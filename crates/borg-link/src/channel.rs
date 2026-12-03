@@ -1,5 +1,9 @@
 //! The encrypted channel: a Noise IK handshake over a socket the relay joined, then messages
-//! of any size up to a limit, split into Noise messages and joined again.
+//! of any size up to a limit, split into Noise messages and joined again. A post-quantum
+//! handshake adds a fresh ML-KEM-768 key exchange whose secret enters Noise as its PSK, so the
+//! channel's keys hold while either X25519 or ML-KEM does.
+
+mod exchange;
 
 use anyhow::{Context, Result, bail, ensure};
 use futures::{SinkExt, StreamExt};
@@ -11,10 +15,55 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, tungstenite::Message};
 use zeroize::Zeroize;
 
 use crate::key::{Identity, KEY_LEN, PublicKey};
+use exchange::Offer;
 
 pub(crate) const NOISE: &str = "Noise_IK_25519_ChaChaPoly_BLAKE2s";
+const POST_QUANTUM_NOISE: &str = "Noise_IKpsk2_25519_ChaChaPoly_BLAKE2s";
 /// Binds every handshake to this protocol, so a message from another one cannot pass for it.
 const PROLOGUE: &[u8] = b"borg-link 1";
+const POST_QUANTUM_PROLOGUE: &[u8] = b"borg-link 2";
+const PSK_PLACE: usize = 2;
+/// What a server that takes post-quantum handshakes answers to a classic one, so a client that
+/// was pushed back to classic notices.
+const TAKES_POST_QUANTUM: &[u8] = b"post-quantum";
+
+/// How the two ends of a channel agreed on its keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exchange {
+    /// X25519 together with ML-KEM-768.
+    PostQuantum,
+    /// X25519 alone, for a Borg from before post-quantum handshakes.
+    Classic,
+}
+
+impl Exchange {
+    fn pattern(self) -> &'static str {
+        match self {
+            Self::PostQuantum => POST_QUANTUM_NOISE,
+            Self::Classic => NOISE,
+        }
+    }
+
+    fn prologue(self) -> &'static [u8] {
+        match self {
+            Self::PostQuantum => POST_QUANTUM_PROLOGUE,
+            Self::Classic => PROLOGUE,
+        }
+    }
+}
+
+/// A classic handshake reached a server that takes post-quantum ones: someone on the way may
+/// have stopped the post-quantum handshake to make the client fall back.
+#[derive(Debug)]
+pub struct Downgraded;
+
+impl std::fmt::Display for Downgraded {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("the server takes post-quantum handshakes, but this one was classic")
+    }
+}
+
+impl std::error::Error for Downgraded {}
 pub const NOISE_LIMIT: usize = 65_535;
 const TAG: usize = 16;
 /// Payload bytes per Noise message: what is left after the tag and the byte that says
@@ -38,12 +87,17 @@ pub struct Channel {
     peer: PublicKey,
     /// The hash of the whole handshake, the same at both ends.
     handshake_hash: Vec<u8>,
+    exchange: Exchange,
 }
 
 impl Channel {
     /// The key of the borg at the other end, proven by the handshake.
     pub fn peer(&self) -> &PublicKey {
         &self.peer
+    }
+
+    pub fn exchange(&self) -> Exchange {
+        self.exchange
     }
 
     /// The code both ends of this channel show while pairing.
@@ -135,23 +189,47 @@ fn proves_rotation(own: &Identity, new: &PublicKey, handshake_hash: &[u8], proof
     proven
 }
 
-fn builder(identity: &Identity) -> Result<snow::Builder<'_>> {
-    Ok(snow::Builder::new(NOISE.parse()?).local_private_key(identity.private())?.prologue(PROLOGUE)?)
+fn builder(identity: &Identity, exchange: Exchange) -> Result<snow::Builder<'_>> {
+    Ok(snow::Builder::new(exchange.pattern().parse()?)
+        .local_private_key(identity.private())?
+        .prologue(exchange.prologue())?)
 }
 
 /// Opens a channel to the server whose key is `server`, over a socket the relay joined to
 /// it. `hello` travels encrypted in the first message. Only the holder of `server`'s private
-/// key can complete the handshake, so a relay cannot answer in the server's name.
-pub async fn initiate(mut socket: Socket, identity: &Identity, server: &PublicKey, hello: &[u8]) -> Result<Channel> {
-    let mut handshake = builder(identity)?.remote_public_key(server)?.build_initiator()?;
+/// key can complete the handshake, so a relay cannot answer in the server's name. A classic
+/// handshake that reaches a server taking post-quantum ones fails with [`Downgraded`].
+pub async fn initiate(
+    mut socket: Socket,
+    identity: &Identity,
+    server: &PublicKey,
+    hello: &[u8],
+    exchange: Exchange,
+) -> Result<Channel> {
+    let mut handshake = builder(identity, exchange)?.remote_public_key(server)?.build_initiator()?;
+    let offer = (exchange == Exchange::PostQuantum).then(Offer::new);
+    let first = [offer.as_ref().map_or(&[][..], Offer::public), hello].concat();
     let mut buffer = vec![0; NOISE_LIMIT];
-    let size = handshake.write_message(hello, &mut buffer)?;
+    let size = handshake.write_message(&first, &mut buffer)?;
     socket.send(Message::Binary(buffer[..size].to_vec().into())).await?;
     let answer = next_binary(&mut socket).await?.context("the server closed the connection")?;
-    handshake.read_message(&answer, &mut buffer).context("the server's answer failed to decrypt")?;
+    let sealed = match &offer {
+        Some(offer) => {
+            let (reply, sealed) =
+                answer.split_at_checked(exchange::REPLY_LEN).context("the server's answer is too short")?;
+            handshake.set_psk(PSK_PLACE, offer.finish(reply)?.as_ref())?;
+            sealed
+        }
+        None => &answer,
+    };
+    let size = handshake.read_message(sealed, &mut buffer).context("the server's answer failed to decrypt")?;
+    if exchange == Exchange::Classic && buffer[..size] == *TAKES_POST_QUANTUM {
+        let _ = socket.close(None).await;
+        return Err(Downgraded.into());
+    }
     let handshake_hash = handshake.get_handshake_hash().to_vec();
     let noise = handshake.into_transport_mode()?;
-    Ok(Channel { socket, noise, peer: *server, handshake_hash })
+    Ok(Channel { socket, noise, peer: *server, handshake_hash, exchange })
 }
 
 /// Answers a channel a client opened over a socket the relay joined: the channel, with the
@@ -165,23 +243,44 @@ async fn respond_within(
     identity: &Identity,
     wait: std::time::Duration,
 ) -> Result<(Channel, Vec<u8>)> {
-    let mut handshake = builder(identity)?.build_responder()?;
     let mut buffer = vec![0; NOISE_LIMIT];
     let first = tokio::time::timeout(wait, next_binary(&mut socket))
         .await
         .context("the client sent nothing in time")??
         .context("the client closed the connection")?;
-    let size = handshake.read_message(&first, &mut buffer).context("the client's hello failed to decrypt")?;
-    let hello = buffer[..size].to_vec();
+    let (mut handshake, exchange, size) = read_first(identity, &first, &mut buffer)?;
+    let (hello, reply, said) = match exchange {
+        Exchange::PostQuantum => {
+            let (offered, hello) =
+                buffer[..size].split_at_checked(exchange::OFFER_LEN).context("the client's hello is too short")?;
+            let (reply, key) = exchange::accept(offered)?;
+            handshake.set_psk(PSK_PLACE, key.as_ref())?;
+            (hello.to_vec(), reply, &[][..])
+        }
+        Exchange::Classic => (buffer[..size].to_vec(), Vec::new(), TAKES_POST_QUANTUM),
+    };
     let peer: PublicKey = handshake
         .get_remote_static()
         .and_then(|key| <[u8; KEY_LEN]>::try_from(key).ok())
         .context("the client sent no key")?;
-    let size = handshake.write_message(&[], &mut buffer)?;
-    socket.send(Message::Binary(buffer[..size].to_vec().into())).await?;
+    let size = handshake.write_message(said, &mut buffer)?;
+    let answer = [reply.as_slice(), &buffer[..size]].concat();
+    socket.send(Message::Binary(answer.into())).await?;
     let handshake_hash = handshake.get_handshake_hash().to_vec();
     let noise = handshake.into_transport_mode()?;
-    Ok((Channel { socket, noise, peer, handshake_hash }, hello))
+    Ok((Channel { socket, noise, peer, handshake_hash, exchange }, hello))
+}
+
+/// Reads a client's first message as a post-quantum handshake, then as a classic one. Each try
+/// has a handshake of its own, so a failed one leaves nothing behind.
+fn read_first(identity: &Identity, first: &[u8], buffer: &mut [u8]) -> Result<(snow::HandshakeState, Exchange, usize)> {
+    for exchange in [Exchange::PostQuantum, Exchange::Classic] {
+        let mut handshake = builder(identity, exchange)?.build_responder()?;
+        if let Ok(size) = handshake.read_message(first, buffer) {
+            return Ok((handshake, exchange, size));
+        }
+    }
+    bail!("the client's hello failed to decrypt")
 }
 
 #[cfg(test)]

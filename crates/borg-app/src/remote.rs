@@ -175,6 +175,7 @@ async fn host_catalog(state: &std::path::Path, server: link::Server) -> Vec<borg
         let start = std::time::Instant::now();
         let reply = remote.call(&Call::new("host_info", json!({}))).await?;
         info.latency_ms = Some(start.elapsed().as_millis().min(u64::MAX as u128) as u64);
+        info.exchange = Some(remote.exchange());
         if reply.ok {
             let host: HostInfo = serde_json::from_str(&reply.text)?;
             host.fill(&mut info);

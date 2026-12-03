@@ -116,6 +116,8 @@ pub struct AppState {
     pub console: Console,
     pub remote_names: crate::RemoteNames,
     pub remote_identities: std::collections::BTreeMap<String, String>,
+    /// How the last connection to each host, by identity, agreed on its keys.
+    pub remote_exchanges: std::collections::BTreeMap<String, crate::KeyExchange>,
     pub(crate) remote_consoles: std::collections::HashMap<(String, String), ShellStatus>,
     pub(crate) failed_remote_console: Option<(String, String)>,
     pub(crate) remote_console_failure: Option<String>,
@@ -242,6 +244,7 @@ impl AppState {
             console: Console::Host,
             remote_names: Default::default(),
             remote_identities: Default::default(),
+            remote_exchanges: Default::default(),
             remote_consoles: Default::default(),
             failed_remote_console: None,
             remote_console_failure: None,
@@ -392,6 +395,16 @@ impl AppState {
             .and_then(|identity| self.remote_names.0.get(identity))
             .and_then(|labels| labels.host.as_deref())
             .unwrap_or(machine)
+    }
+
+    /// Whether the last connection to `machine` was pre-quantum, its Borg being too old.
+    pub fn pre_quantum_host(&self, machine: &str) -> bool {
+        self.remote_identities
+            .get(machine)
+            .map(String::as_str)
+            .or_else(|| self.hosts.identity_of(machine))
+            .and_then(|identity| self.remote_exchanges.get(identity))
+            .is_some_and(|exchange| *exchange == crate::KeyExchange::PreQuantum)
     }
 
     pub fn remote_session_name<'a>(&'a self, machine: &str, session: &str, name: &'a str) -> &'a str {

@@ -11,7 +11,7 @@ use std::{
 };
 
 use anyhow::{Result, bail};
-use borg_core::{HOSTS_EVERY, HostHeard, HostReply, Msg, PairedHost, RemoteHostInfo};
+use borg_core::{HOSTS_EVERY, HostHeard, HostReply, KeyExchange, Msg, PairedHost, RemoteHostInfo};
 use futures::{Stream, StreamExt, stream};
 use serde_json::json;
 use tokio::{
@@ -197,16 +197,16 @@ async fn answer(state: &Path, server: &link::Server, kept: Option<link::Remote>)
     if let Some(mut remote) = kept {
         let start = Instant::now();
         if let Ok(reply) = remote.call(&call).await {
-            return Ok((read(server, &reply, start.elapsed())?, remote));
+            return Ok((read(server, &reply, start.elapsed(), remote.exchange())?, remote));
         }
     }
     let mut remote = link::Remote::open_monitor(state, server).await?;
     let start = Instant::now();
     let reply = remote.call(&call).await?;
-    Ok((read(server, &reply, start.elapsed())?, remote))
+    Ok((read(server, &reply, start.elapsed(), remote.exchange())?, remote))
 }
 
-fn read(server: &link::Server, reply: &Reply, took: Duration) -> Result<HostReply> {
+fn read(server: &link::Server, reply: &Reply, took: Duration, exchange: KeyExchange) -> Result<HostReply> {
     if !reply.ok {
         bail!("{}", reply.text);
     }
@@ -214,6 +214,7 @@ fn read(server: &link::Server, reply: &Reply, took: Duration) -> Result<HostRepl
     let mut info = RemoteHostInfo {
         relay: server.relay.clone(),
         latency_ms: Some(u64::try_from(took.as_millis()).unwrap_or(u64::MAX)),
+        exchange: Some(exchange),
         ..Default::default()
     };
     host.fill(&mut info);
@@ -338,8 +339,9 @@ mod tests {
         })
         .to_string();
         let reply = Reply::ok(text);
-        let read = read(&server("k"), &reply, Duration::from_millis(38)).unwrap();
+        let read = read(&server("k"), &reply, Duration::from_millis(38), KeyExchange::PostQuantum).unwrap();
         assert_eq!(read.figures, Some(figures));
+        assert_eq!(read.info.exchange, Some(KeyExchange::PostQuantum));
         assert_eq!(read.info.version.as_deref(), Some("0.12.0"));
         assert_eq!(read.info.platform.as_deref(), Some("linux / x86_64"));
         assert_eq!(read.info.latency_ms, Some(38));
@@ -352,8 +354,9 @@ mod tests {
         let text = json!({"version": "0.11.4", "os": "linux", "arch": "aarch64", "service": false, "sessions": []})
             .to_string();
         let reply = Reply::ok(text);
-        let read = read(&server("k"), &reply, Duration::ZERO).unwrap();
+        let read = read(&server("k"), &reply, Duration::ZERO, KeyExchange::PreQuantum).unwrap();
         assert_eq!(read.figures, None);
+        assert_eq!(read.info.exchange, Some(KeyExchange::PreQuantum));
         assert!(read.sessions.is_empty());
     }
 }
