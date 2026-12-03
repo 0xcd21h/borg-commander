@@ -33,7 +33,7 @@ expression: describe(&buffer)
 ci-runner · 0.11.4 · linux / x86_64
 $
 Enter Files  M Mirror  U Update  F2 Rename  R Refresh  V Cards  / Filter  Esc Close
-Arrows move · Alt-W Maximize · Alt-H Hosts and sessions · Alt-M Activity monitor               ◈ Borg Commander v0.12.0
+Arrows move · Alt-W Maximize · Alt-H Hosts and sessions · Alt-M Activity monitor               ◈ Borg Commander v0.12.1
 --- styles ---
   0: 0-0 Rgb(17, 168, 205) Rgb(38, 38, 38) NONE | 1-7 Rgb(255, 255, 255) Rgb(38, 38, 38) BOLD | 8-111 Rgb(17, 168, 205) Rgb(38, 38, 38) NONE | 112-114 Rgb(0, 0, 0) Rgb(17, 168, 205) NONE | 115-115 Rgb(17, 168, 205) Rgb(38, 38, 38) NONE | 116-118 Rgb(0, 0, 0) Rgb(17, 168, 205) NONE | 119-119 Rgb(17, 168, 205) Rgb(38, 38, 38) NONE
   1: 0-119 Rgb(17, 168, 205) Rgb(38, 38, 38) NONE

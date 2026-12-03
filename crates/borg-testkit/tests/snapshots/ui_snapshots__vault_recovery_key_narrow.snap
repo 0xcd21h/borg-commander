@@ -25,7 +25,7 @@ expression: describe(&buffer)
  Up to the parent directory
 $
 F1…F2…F3…F4…F5…F6…F7…F8…F9…F10…^O…
-Alt-S Size     ◈ Borg Commander v0.12.0
+Alt-S Size     ◈ Borg Commander v0.12.1
 --- styles ---
   0: 0-0 Rgb(23, 106, 126) Rgb(30, 30, 30) NONE | 1-1 Rgb(154, 154, 154) Rgb(30, 30, 30) BOLD | 2-18 Rgb(140, 183, 201) Rgb(0, 95, 135) NONE | 19-19 Rgb(23, 106, 126) Rgb(30, 30, 30) NONE | 20-20 Rgb(58, 58, 58) Rgb(30, 30, 30) NONE | 21-22 Rgb(106, 106, 106) Rgb(30, 30, 30) NONE | 23-25 Rgb(53, 53, 53) Rgb(30, 30, 30) NONE | 26-28 Rgb(106, 106, 106) Rgb(30, 30, 30) NONE | 29-31 Rgb(53, 53, 53) Rgb(30, 30, 30) NONE | 32-35 Rgb(106, 106, 106) Rgb(30, 30, 30) NONE | 36-39 Rgb(58, 58, 58) Rgb(30, 30, 30) NONE
   1: 0-0 Rgb(23, 106, 126) Rgb(30, 30, 30) NONE | 1-4 Rgb(140, 183, 201) Rgb(0, 95, 135) BOLD | 5-18 Rgb(140, 183, 201) Rgb(0, 95, 135) NONE | 19-19 Rgb(23, 106, 126) Rgb(30, 30, 30) NONE | 20-20 Rgb(58, 58, 58) Rgb(30, 30, 30) NONE | 21-24 Rgb(52, 84, 120) Rgb(48, 48, 48) BOLD | 25-38 Rgb(108, 108, 108) Rgb(48, 48, 48) NONE | 39-39 Rgb(58, 58, 58) Rgb(30, 30, 30) NONE

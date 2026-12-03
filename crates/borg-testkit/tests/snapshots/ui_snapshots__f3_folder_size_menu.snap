@@ -29,7 +29,7 @@ expression: describe(&buffer)
  drw-r--r--    ≥43M  2026-01-10 09:30  src
 $
 F1Help      F2File      F3Count     F4Edit      F5Copy      F6Move      F7Mkdir     F8Delete    F9Menu      F10Quit     ^OShell
-Alt-H Remote hosts  Alt-I Stop sizes  Ctrl-F Search  Alt-M Activity  Alt-S Size  Alt-C Docker              ◈ Borg Commander v0.12.0
+Alt-H Remote hosts  Alt-I Stop sizes  Ctrl-F Search  Alt-M Activity  Alt-S Size  Alt-C Docker              ◈ Borg Commander v0.12.1
 --- styles ---
   0: 0-9 Rgb(0, 0, 0) Rgb(17, 168, 205) NONE | 10-17 Rgb(255, 255, 255) Rgb(0, 95, 135) BOLD | 18-131 Rgb(0, 0, 0) Rgb(17, 168, 205) NONE
   1: 0-0 Rgb(20, 134, 161) Rgb(30, 30, 30) NONE | 1-1 Rgb(161, 161, 161) Rgb(30, 30, 30) NONE | 2-5 Rgb(52, 114, 183) Rgb(30, 30, 30) BOLD | 6-9 Rgb(161, 161, 161) Rgb(30, 30, 30) NONE | 10-39 Rgb(0, 0, 0) Rgb(17, 168, 205) NONE | 40-44 Rgb(161, 161, 161) Rgb(30, 30, 30) NONE | 45-50 Rgb(84, 84, 84) Rgb(30, 30, 30) NONE | 51-64 Rgb(161, 161, 161) Rgb(30, 30, 30) NONE | 65-65 Rgb(20, 134, 161) Rgb(30, 30, 30) NONE | 66-66 Rgb(68, 68, 68) Rgb(30, 30, 30) NONE | 67-67 Rgb(40, 40, 40) Rgb(30, 30, 30) NONE | 68-71 Rgb(54, 98, 146) Rgb(48, 48, 48) BOLD | 72-110 Rgb(130, 130, 130) Rgb(48, 48, 48) NONE | 111-116 Rgb(77, 77, 77) Rgb(48, 48, 48) NONE | 117-129 Rgb(130, 130, 130) Rgb(48, 48, 48) NONE | 130-130 Rgb(40, 40, 40) Rgb(30, 30, 30) NONE | 131-131 Rgb(68, 68, 68) Rgb(30, 30, 30) NONE
