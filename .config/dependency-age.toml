@@ -1,2 +1,6 @@
 minimum-days = 7
-exceptions = []
+exceptions = [
+    { crate = "snow@0.10.3", reason = "RUSTSEC-2026-0626" },
+    { crate = "curve25519-dalek@5.1.0", reason = "RUSTSEC-2026-0620" },
+    { crate = "pin-project-lite@0.2.19", reason = "every earlier version is yanked" },
+]
