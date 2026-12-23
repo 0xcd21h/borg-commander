@@ -21,13 +21,13 @@ use borg_drives::{Drive, Drives, Work};
 use borg_jobs::{Ask, Control, Decision, Event, Outcome, Pace, Totals};
 
 use crate::{
-    Archive, Error, Format, Index, Report, Watch,
+    Archive, Error, Format, Index, Rewritten, Watch,
     cost::{codec, packing, unpacking},
     meter::Meter,
     unpack::guard::free_space,
 };
 
-use plan::{Asker, Plan};
+use plan::{Asker, Plan, Sources};
 use swap::{Partial, lock};
 
 /// How long a change to an archive may take before Borg asks.
@@ -97,28 +97,24 @@ enum Strategy {
 
 impl Rewrite<'_> {
     /// Runs the job, reporting to `emit` and asking through `control`. The report keeps the
-    /// sources an addition did not take whole.
-    pub fn run(
-        &self,
-        list: List<'_>,
-        drives: &Drives,
-        control: &Control,
-        emit: &mut dyn FnMut(Event),
-    ) -> Report<PathBuf> {
-        let mut left = Vec::new();
-        let outcome = match self.change_archive(list, drives, control, emit, &mut left) {
+    /// sources an addition did not take whole, and what it saw of the others.
+    pub fn run(&self, list: List<'_>, drives: &Drives, control: &Control, emit: &mut dyn FnMut(Event)) -> Rewritten {
+        let mut sources = Sources::default();
+        let outcome = match self.change_archive(list, drives, control, emit, &mut sources) {
             Ok(outcome) => outcome,
             Err(_) if control.cancelled() => Outcome::Cancelled { done: Totals::default() },
             Err(Error::Stopped) => Outcome::Cancelled { done: Totals::default() },
             Err(error) => Outcome::Failed(error.to_string()),
         };
-        let kept = match self.change {
+        let Sources { left, mut seen } = sources;
+        let kept: Vec<PathBuf> = match self.change {
             Change::Add { sources, .. } => {
                 sources.iter().filter(|source| left.iter().any(|left| left.starts_with(source))).cloned().collect()
             }
             _ => Vec::new(),
         };
-        Report { outcome, kept }
+        seen.retain(|seen| !kept.iter().any(|kept| seen.path().starts_with(kept)));
+        Rewritten { outcome, kept, taken: seen }
     }
 
     fn change_archive(
@@ -127,7 +123,7 @@ impl Rewrite<'_> {
         drives: &Drives,
         control: &Control,
         emit: &mut dyn FnMut(Event),
-        left: &mut Vec<PathBuf>,
+        sources: &mut Sources,
     ) -> Result<Outcome, Error> {
         let real = self.archive.path.canonicalize()?;
         let _locked = lock(&real, control)?;
@@ -136,7 +132,7 @@ impl Rewrite<'_> {
             return Ok(Outcome::Failed(borg_i18n::tr!(archive_read_only, format = index.format.label())));
         }
         let password = self.password(&index)?;
-        let plan = {
+        let mut plan = {
             let mut asker = Asker::new(control, emit, self.archive.path);
             match plan::plan(self.change, &index, &mut asker) {
                 Ok(plan) => plan,
@@ -144,7 +140,7 @@ impl Rewrite<'_> {
                 Err(Halt::Failed(message)) => return Ok(Outcome::Failed(message)),
             }
         };
-        left.clone_from(&plan.left);
+        *sources = std::mem::take(&mut plan.sources);
         if plan.added.is_empty() && plan.appends {
             return Ok(Outcome::Done { done: Totals::default(), skipped: plan.skipped });
         }

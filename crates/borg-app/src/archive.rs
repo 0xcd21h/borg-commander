@@ -13,11 +13,13 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use borg_archive::{Archive, Change, Error, Index, Item, ItemKind, RAR_PROGRAMS, Report, Rewrite, Tool, Unpack};
+use borg_archive::{
+    Archive, Change, Error, Index, Item, ItemKind, RAR_PROGRAMS, Report, Rewrite, Rewritten, Tool, Unpack,
+};
 use borg_core::{ArchiveMount, Msg, Password, RewriteRequest, Side, UnpackRequest};
 use borg_drives::Drives;
 use borg_i18n::tr;
-use borg_jobs::{Control, Event, Outcome, Spec};
+use borg_jobs::{Control, Event, Outcome};
 use borg_vfs::{Entry, EntryKind, FolderUsage};
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -251,7 +253,7 @@ pub(crate) fn move_out(
 }
 
 /// Changes the archive as `request` says. Files moved into it are deleted once each is in it
-/// whole.
+/// whole, unless they changed since.
 pub(crate) fn rewrite(
     indexes: &Indexes,
     request: &RewriteRequest,
@@ -263,21 +265,18 @@ pub(crate) fn rewrite(
     if let (Outcome::Failed(error), Change::Replace { source, .. }) = (&report.outcome, &request.change) {
         return Outcome::Failed(tr!(archive_edit_kept, error = error, path = source.display()));
     }
-    let Outcome::Done { .. } = report.outcome else { return report.outcome };
-    let sources: Vec<PathBuf> =
-        request.originals.iter().filter(|original| !report.kept.contains(original)).cloned().collect();
-    if sources.is_empty() {
+    let Outcome::Done { done, skipped } = report.outcome else { return report.outcome };
+    if request.originals.is_empty() {
         return report.outcome;
     }
-    let deleted = borg_jobs::run(&Spec::Delete { sources }, drives, control, &mut |event| {
-        if !matches!(event, Event::Finished(_)) {
-            emit(event);
-        }
-    });
-    match deleted {
-        Outcome::Done { .. } => report.outcome,
-        other => other,
-    }
+    let cleared = borg_jobs::clear(&report.taken, drives, control, emit);
+    let Outcome::Done { .. } = cleared else { return cleared };
+    let remaining = request
+        .originals
+        .iter()
+        .filter(|original| !report.kept.contains(original) && fs::symlink_metadata(original).is_ok())
+        .count();
+    Outcome::Done { done, skipped: skipped + remaining as u64 }
 }
 
 fn change(
@@ -288,7 +287,7 @@ fn change(
     drives: &Drives,
     control: &Control,
     emit: &mut dyn FnMut(Event),
-) -> Report<PathBuf> {
+) -> Rewritten {
     let archive = Archive { path, password: password(given), tool: None };
     let list = |archive: Archive<'_>, watch: borg_archive::Watch| indexes.index(archive, watch);
     Rewrite { archive, change }.run(&list, drives, control, emit)

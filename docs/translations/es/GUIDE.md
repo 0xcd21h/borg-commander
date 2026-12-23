@@ -1584,6 +1584,11 @@ pregunta por un archivo. No se escribe nada más allí, y un movimiento conserva
 no había terminado de mover. Antes de que un movimiento borre sus orígenes, Borg se asegura de que
 las copias han llegado al disco.
 
+Cuando un movimiento lleva al lugar donde el archivo ya está, como cuando los dos paneles muestran
+una misma carpeta por rutas distintas, el archivo se queda como está. Un movimiento que solo cambia
+las mayúsculas y minúsculas de un nombre renombra el archivo o la carpeta, también en unidades que
+tratan ambas grafías como un mismo nombre.
+
 ### Tareas y notificaciones
 
 El trabajo que lleva tiempo se ejecuta como una tarea: copias, movimientos y eliminaciones, la
@@ -1803,6 +1808,12 @@ copias comparten nombre, como puede pasar con archivos de resultados de búsqued
 Un cambio de nombre a un nombre que el archivo comprimido ya tiene se detiene con un aviso. Un
 movimiento solo borra lo que llegó entero, así que un archivo que omites se queda donde estaba,
 igual que uno que reemplazó otro archivo posterior con el mismo nombre.
+
+Un archivo o una carpeta que cambió después de que el movimiento lo listara también se queda, igual
+que todo lo que apareció mientras tanto en una carpeta. La tarea cuenta como omitido cada archivo o
+carpeta que marcaste y que se queda. Borg nunca añade un archivo comprimido a sí mismo. Si marcas
+también el archivo comprimido, se omite y se queda donde está, y una carpeta marcada que lo contiene
+se queda entera en su sitio.
 
 Cada cambio se ejecuta como una tarea en Alt-J. Borg escribe el archivo comprimido modificado junto
 al original con un nombre temporal, lo vuelve a leer y solo entonces lo pone en el lugar del

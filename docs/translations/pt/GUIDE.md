@@ -1580,6 +1580,11 @@ quando um cofre fecha ou uma unidade desaparece enquanto o Borg pergunta sobre u
 mais é escrito aí, e um movimento mantém os ficheiros que ainda não tinha acabado de mover. Antes de
 um movimento eliminar as origens, o Borg garante que as cópias chegaram ao disco.
 
+Quando mover leva ao lugar onde o ficheiro já está, como quando os dois painéis mostram a mesma
+pasta por caminhos diferentes, o ficheiro fica como está. Mover para um nome que só difere nas
+maiúsculas e minúsculas muda o nome do ficheiro ou da pasta, também em unidades que tratam as duas
+grafias como o mesmo nome.
+
 ### Tarefas e notificações
 
 O trabalho que demora corre como uma tarefa: cópias, movimentações e eliminações, descompactar e
@@ -1799,6 +1804,11 @@ o mesmo quando dois dos ficheiros que copia têm o mesmo nome, como pode acontec
 resultados de pesquisa ou de uma coleção. Uma mudança de nome para um nome que o arquivo já tem para
 com um aviso. Uma movimentação só elimina o que chegou inteiro, por isso um ficheiro que ignore fica
 onde estava, tal como um ficheiro que outro posterior com o mesmo nome substituiu.
+
+Um ficheiro ou uma pasta que mudou depois de a movimentação o listar também fica, tal como tudo o
+que entretanto apareceu numa pasta. A tarefa conta como ignorado cada ficheiro ou pasta que marcou e
+que fica. O Borg nunca acrescenta um arquivo a si próprio. Quando marca também o arquivo, este é
+ignorado e fica onde está, e uma pasta marcada que contém o arquivo fica inteira no sítio.
 
 Cada alteração corre como uma tarefa em Alt-J. O Borg escreve o arquivo alterado ao lado do original
 com um nome temporário, volta a lê-lo e só então o põe no lugar do original, com as mesmas

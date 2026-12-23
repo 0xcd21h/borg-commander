@@ -4,13 +4,13 @@
 use std::{
     collections::{HashMap, HashSet},
     fs::{self, Metadata},
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::{MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     time::{Duration, Instant, SystemTime},
 };
 
 use borg_i18n::tr;
-use borg_jobs::{Ask, Control, Decision, Event, Totals};
+use borg_jobs::{Ask, Control, Decision, Event, Seen, Totals, mount_point};
 
 use crate::{Index, Item, name};
 
@@ -68,6 +68,13 @@ impl Added {
 }
 
 #[derive(Debug, Clone, Default)]
+pub(crate) struct Sources {
+    /// Files and folders of this machine the change left out, wholly or in part.
+    pub left: Vec<PathBuf>,
+    pub seen: Vec<Seen>,
+}
+
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Plan {
     /// The entries kept, by their place in the archive.
     pub kept: HashMap<usize, Kept>,
@@ -82,8 +89,7 @@ pub(crate) struct Plan {
     /// What the change touched, for the job's summary.
     pub affected: Totals,
     pub skipped: u64,
-    /// Files and folders of this machine the change left out, wholly or in part.
-    pub left: Vec<PathBuf>,
+    pub sources: Sources,
 }
 
 impl Plan {
@@ -302,11 +308,14 @@ struct Adder<'i, 'q, 'a, 'e> {
     sources: HashMap<String, PathBuf>,
     skipped: u64,
     left: Vec<PathBuf>,
+    seen: Vec<Seen>,
+    archive: Option<(u64, u64)>,
     found: Totals,
 }
 
 impl<'i, 'q, 'a, 'e> Adder<'i, 'q, 'a, 'e> {
     fn new(index: &'i Index, asker: &'q mut Asker<'a, 'e>) -> Self {
+        let archive = fs::metadata(asker.shown).ok().map(|meta| (meta.dev(), meta.ino()));
         let taken = index.entries().map(|item| item.path.clone()).collect();
         Self {
             index,
@@ -317,6 +326,8 @@ impl<'i, 'q, 'a, 'e> Adder<'i, 'q, 'a, 'e> {
             sources: HashMap::new(),
             skipped: 0,
             left: Vec::new(),
+            seen: Vec::new(),
+            archive,
             found: Totals::default(),
         }
     }
@@ -324,7 +335,11 @@ impl<'i, 'q, 'a, 'e> Adder<'i, 'q, 'a, 'e> {
     fn all(mut self, sources: &[PathBuf], into: &str) -> Result<Plan, Halt> {
         for source in sources {
             let Some(name) = source.file_name().map(|name| name.to_string_lossy().into_owned()) else { continue };
-            self.walk(source, join(into, &name))?;
+            let device = fs::symlink_metadata(source)
+                .ok()
+                .filter(|meta| !(meta.is_dir() && mount_point(source, meta.dev())))
+                .map(|meta| meta.dev());
+            self.walk(source, join(into, &name), device)?;
         }
         let dropped = self.dropped;
         let mut plan = base(self.index, |item| (!dropped.contains(&item.path)).then(|| item.path.clone()));
@@ -332,11 +347,11 @@ impl<'i, 'q, 'a, 'e> Adder<'i, 'q, 'a, 'e> {
         plan.affected = Totals { files: added_files, bytes: self.added.iter().map(Added::size).sum() };
         plan.added = self.added;
         plan.skipped = self.skipped;
-        plan.left = self.left;
+        plan.sources = Sources { left: self.left, seen: self.seen };
         Ok(plan)
     }
 
-    fn walk(&mut self, source: &Path, path: String) -> Result<(), Halt> {
+    fn walk(&mut self, source: &Path, path: String, device: Option<u64>) -> Result<(), Halt> {
         let local = match fs::symlink_metadata(source) {
             Ok(local) => local,
             Err(error) => {
@@ -345,11 +360,14 @@ impl<'i, 'q, 'a, 'e> Adder<'i, 'q, 'a, 'e> {
             }
         };
         let kind = local.file_type();
-        if !(kind.is_file() || kind.is_dir() || kind.is_symlink()) {
+        let packable = kind.is_file() || kind.is_dir() || kind.is_symlink();
+        if !packable || self.archive == Some((local.dev(), local.ino())) {
             self.leave(source);
             return Ok(());
         }
+        let seen = Seen::of(source).ok().filter(|_| device == Some(local.dev()));
         let Some(path) = self.settle(source, &local, path)? else { return Ok(()) };
+        self.seen.extend(seen);
         if kind.is_dir() {
             if self.there(&path).is_none() {
                 self.push(source, path.clone(), Adding::Folder, &local);
@@ -364,7 +382,7 @@ impl<'i, 'q, 'a, 'e> Adder<'i, 'q, 'a, 'e> {
             children.sort();
             for child in children {
                 let Some(name) = child.file_name().map(|name| name.to_string_lossy().into_owned()) else { continue };
-                self.walk(&child, join(&path, &name))?;
+                self.walk(&child, join(&path, &name), device)?;
             }
         } else if kind.is_symlink() {
             match fs::read_link(source) {

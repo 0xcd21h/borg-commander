@@ -1,7 +1,7 @@
 {
   "locales": {
     "zh-CN": {
-      "source": "31017e770113acb2d1a9373c5ac0eef5d0cccfa27f34eb687f98192b7f6ac3c0",
+      "source": "5ee52bf60ea5b3b94c4d9dfd87da031f61ece9d703debea9a62628a98904b63a",
       "protected": {
         "code blocks": "882d94620358b2757b8aab188e616b81a61ed5dbb818c4d0fe5b42e57f3750fe",
         "inline code": "af40d57e3d0d7f35fd520b2d71695268503655f5fd491e1408c4d101ef2a7bcc",
@@ -324,7 +324,7 @@
       ]
     },
     "pt": {
-      "source": "31017e770113acb2d1a9373c5ac0eef5d0cccfa27f34eb687f98192b7f6ac3c0",
+      "source": "5ee52bf60ea5b3b94c4d9dfd87da031f61ece9d703debea9a62628a98904b63a",
       "protected": {
         "code blocks": "882d94620358b2757b8aab188e616b81a61ed5dbb818c4d0fe5b42e57f3750fe",
         "inline code": "af40d57e3d0d7f35fd520b2d71695268503655f5fd491e1408c4d101ef2a7bcc",
@@ -647,7 +647,7 @@
       ]
     },
     "es": {
-      "source": "31017e770113acb2d1a9373c5ac0eef5d0cccfa27f34eb687f98192b7f6ac3c0",
+      "source": "5ee52bf60ea5b3b94c4d9dfd87da031f61ece9d703debea9a62628a98904b63a",
       "protected": {
         "code blocks": "882d94620358b2757b8aab188e616b81a61ed5dbb818c4d0fe5b42e57f3750fe",
         "inline code": "af40d57e3d0d7f35fd520b2d71695268503655f5fd491e1408c4d101ef2a7bcc",
@@ -970,7 +970,7 @@
       ]
     },
     "ru": {
-      "source": "31017e770113acb2d1a9373c5ac0eef5d0cccfa27f34eb687f98192b7f6ac3c0",
+      "source": "5ee52bf60ea5b3b94c4d9dfd87da031f61ece9d703debea9a62628a98904b63a",
       "protected": {
         "code blocks": "882d94620358b2757b8aab188e616b81a61ed5dbb818c4d0fe5b42e57f3750fe",
         "inline code": "af40d57e3d0d7f35fd520b2d71695268503655f5fd491e1408c4d101ef2a7bcc",
