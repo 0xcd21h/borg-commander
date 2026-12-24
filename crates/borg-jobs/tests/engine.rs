@@ -413,6 +413,95 @@ fn a_move_that_skips_a_file_keeps_every_source() {
     assert!(from.join("project/run.sh").exists() && from.join("project/readme-link").exists());
 }
 
+#[test]
+fn a_move_onto_the_same_place_by_another_path_keeps_everything() {
+    let (dir, from, _to) = sandbox();
+    tree(&from);
+    write(&from.join("notes.txt"), "mine");
+    let other = dir.path().join("other");
+    symlink(&from, &other).unwrap_or_else(|e| panic!("{e}"));
+
+    let sources = vec![other.join("notes.txt"), other.join("project")];
+    let (outcome, events) = answering(&Spec::Move { sources, target: from.clone() }, &[Decision::OverwriteAll]);
+
+    assert!(matches!(outcome, Outcome::Done { .. }), "{outcome:?}");
+    assert!(!events.iter().any(|event| matches!(event, Event::Asking(_))), "nothing is there to overwrite");
+    assert_eq!(read(&from.join("notes.txt")), "mine");
+    assert_eq!(read(&from.join("project/src/main.rs")), "fn main() {}");
+    assert_eq!(read(&from.join("project/README.md")), "hello");
+}
+
+#[test]
+fn a_move_that_meets_its_own_files_through_a_link_keeps_them() {
+    let (_dir, from, to) = sandbox();
+    tree(&from);
+    fs::create_dir(to.join("project")).unwrap_or_else(|e| panic!("{e}"));
+    symlink(from.join("project/src"), to.join("project/src")).unwrap_or_else(|e| panic!("{e}"));
+
+    let spec = Spec::Move { sources: vec![from.join("project")], target: to };
+    let (outcome, _) = answering(&spec, &[Decision::OverwriteAll]);
+
+    assert!(matches!(outcome, Outcome::Done { skipped: 1, .. }), "{outcome:?}");
+    assert_eq!(read(&from.join("project/src/main.rs")), "fn main() {}");
+}
+
+#[test]
+fn a_move_into_itself_by_another_path_is_refused() {
+    let (dir, from, _to) = sandbox();
+    let project = from.join("project");
+    write(&project.join("a.txt"), "outer");
+    write(&project.join("project/a.txt"), "inner");
+    let other = dir.path().join("other");
+    symlink(&project, &other).unwrap_or_else(|e| panic!("{e}"));
+
+    let spec = Spec::Move { sources: vec![project.clone()], target: other };
+    let (outcome, _) = answering(&spec, &[Decision::OverwriteAll]);
+
+    assert!(matches!(&outcome, Outcome::Failed(message) if message.contains("into itself")), "{outcome:?}");
+    assert_eq!(read(&project.join("a.txt")), "outer");
+    assert_eq!(read(&project.join("project/a.txt")), "inner");
+}
+
+#[test]
+fn a_move_over_another_hard_link_leaves_the_file_under_the_new_name() {
+    let (_dir, from, _to) = sandbox();
+    let (first, second) = (from.join("first.txt"), from.join("second.txt"));
+    write(&first, "shared");
+    fs::hard_link(&first, &second).unwrap_or_else(|e| panic!("{e}"));
+
+    let spec = Spec::Move { sources: vec![first.clone()], target: second.clone() };
+    let (outcome, _) = answering(&spec, &[Decision::Overwrite]);
+
+    assert!(matches!(outcome, Outcome::Done { skipped: 0, .. }), "{outcome:?}");
+    assert!(!first.exists());
+    assert_eq!(read(&second), "shared");
+}
+
+#[cfg(target_vendor = "apple")]
+#[test]
+fn a_move_that_changes_only_the_case_of_a_name_renames_it() {
+    let (_dir, from, _to) = sandbox();
+    write(&from.join("readme.md"), "mine");
+    write(&from.join("docs/guide.md"), "guide");
+    if !from.join("README.md").exists() {
+        return;
+    }
+    for (old, new) in [("readme.md", "README.md"), ("docs", "Docs")] {
+        let spec = Spec::Move { sources: vec![from.join(old)], target: from.join(new) };
+        let (outcome, events) = answering(&spec, &[Decision::Overwrite]);
+        assert!(matches!(outcome, Outcome::Done { skipped: 0, .. }), "{outcome:?}");
+        assert!(!events.iter().any(|event| matches!(event, Event::Asking(_))), "{new}");
+    }
+    let mut names: Vec<_> = fs::read_dir(&from)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .map(|entry| entry.unwrap_or_else(|e| panic!("{e}")).file_name())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["Docs", "README.md"]);
+    assert_eq!(read(&from.join("README.md")), "mine");
+    assert_eq!(read(&from.join("Docs/guide.md")), "guide");
+}
+
 #[cfg(target_os = "linux")]
 fn mount_tmpfs(at: &Path) {
     let status = std::process::Command::new("mount").args(["-t", "tmpfs", "tmpfs"]).arg(at).status();

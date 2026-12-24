@@ -56,11 +56,50 @@ impl Item {
         })
     }
 
+    fn unchanged(&self, now: &Self) -> bool {
+        let folders = self.kind == Kind::Dir && now.kind == Kind::Dir;
+        self.device == now.device && (folders || (self.kind == now.kind && self.modified == now.modified))
+    }
+
     pub fn totals(&self) -> Totals {
         match self.kind {
             Kind::File(size) => Totals::file(size),
             Kind::Link(_) => Totals::file(0),
             Kind::Dir | Kind::Mount => Totals::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Seen {
+    pub(crate) item: Item,
+    inode: u64,
+}
+
+impl Seen {
+    pub fn of(path: &Path) -> io::Result<Self> {
+        let inode = fs::symlink_metadata(path)?.ino();
+        Ok(Self { item: Item::of(path.to_path_buf(), PathBuf::new())?, inode })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.item.source
+    }
+
+    pub(crate) fn removed(&self) -> io::Result<bool> {
+        let now = match Self::of(self.path()) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(true),
+            now => now?,
+        };
+        if self.inode != now.inode || !self.item.unchanged(&now.item) {
+            return Ok(false);
+        }
+        if self.item.kind != Kind::Dir {
+            return fs::remove_file(self.path()).map(|()| true);
+        }
+        match fs::remove_dir(self.path()) {
+            Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => Ok(false),
+            removed => removed.map(|()| true),
         }
     }
 }

@@ -1455,6 +1455,10 @@ closes or a drive goes away while Borg asks about a file. Nothing more is writte
 keeps the files it had not finished moving. Before a move deletes its sources, Borg makes sure the
 copies have reached the disk.
 
+When a move leads to the place a file is already in, as when both panels show one folder by
+different paths, the file stays as it is. A move that changes only the case of a name renames the
+file or folder, also on drives that treat both spellings as one name.
+
 ### Jobs and notifications
 
 Work that takes a while runs as a job: copies, moves and deletes, unpacking and packing archives,
@@ -1653,6 +1657,11 @@ in the archive are asked about as a copy asks, and so are names two of the files
 as files from search results or a collection can. A rename to a name the archive holds stops with
 a notice. A move deletes only what arrived whole, so a file you skip stays where it was, and so
 does one that a later file of the same name replaced.
+
+A file or folder that changed after the move listed it also stays, and so does anything that
+appeared in a folder meanwhile. The job counts each marked file or folder that stays as skipped.
+Borg never adds an archive to itself. When you mark the archive too, it is skipped and stays where
+it is, and a marked folder that holds the archive stays whole.
 
 Each change runs as a job in Alt-J. Borg writes the changed archive beside the original under a
 temporary name, reads it back, and then puts it in the original's place with the same permissions.

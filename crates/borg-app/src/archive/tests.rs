@@ -207,6 +207,90 @@ fn moving_in_deletes_each_original_once_it_is_in_whole() {
     assert!(entries_of(&archive).item("docs/notes.txt").is_some());
 }
 
+fn moving_in(archive: &Path, sources: Vec<PathBuf>) -> RewriteRequest {
+    RewriteRequest {
+        archive: archive.to_path_buf(),
+        password: None,
+        change: Change::Add { sources: sources.clone(), into: String::new() },
+        originals: sources,
+    }
+}
+
+#[test]
+fn moving_an_archive_into_itself_leaves_it_where_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = dir.path().join("site.zip");
+    site_zip(&archive, None);
+    let notes = dir.path().join("notes.txt");
+    fs::write(&notes, "notes").unwrap();
+    let request = moving_in(&archive, vec![notes.clone(), archive.clone()]);
+    let outcome = rewrite(&Indexes::default(), &request, &Drives::default(), &Control::default(), &mut |_| {});
+    assert!(matches!(outcome, Outcome::Done { skipped: 1, .. }), "{outcome:?}");
+    assert!(archive.exists(), "the archive stays");
+    assert!(!notes.exists());
+    let after = entries_of(&archive);
+    assert!(after.item("notes.txt").is_some() && after.item("readme.md").is_some());
+    assert!(after.item("site.zip").is_none());
+}
+
+#[test]
+fn moving_the_folder_that_holds_the_archive_into_it_keeps_the_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let work = dir.path().join("work");
+    fs::create_dir(&work).unwrap();
+    let archive = work.join("site.zip");
+    site_zip(&archive, None);
+    fs::write(work.join("notes.txt"), "notes").unwrap();
+    let request = moving_in(&archive, vec![work.clone()]);
+    let outcome = rewrite(&Indexes::default(), &request, &Drives::default(), &Control::default(), &mut |_| {});
+    assert!(matches!(outcome, Outcome::Done { skipped: 1, .. }), "{outcome:?}");
+    assert!(archive.exists(), "the archive stays");
+    assert_eq!(fs::read_to_string(work.join("notes.txt")).unwrap(), "notes");
+    assert!(entries_of(&archive).item("work/notes.txt").is_some());
+}
+
+#[test]
+fn moving_a_folder_in_keeps_what_appeared_or_changed_meanwhile() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = dir.path().join("site.zip");
+    site_zip(&archive, None);
+    let docs = dir.path().join("docs");
+    fs::create_dir_all(docs.join("old")).unwrap();
+    for (name, text) in [("a.txt", "a"), ("guide.md", "mine"), ("old/b.txt", "b")] {
+        fs::write(docs.join(name), text).unwrap();
+    }
+    let request = moving_in(&archive, vec![docs.clone()]);
+    let control = Control::default();
+    let outcome = rewrite(&Indexes::default(), &request, &Drives::default(), &control, &mut |event| {
+        if matches!(event, Event::Asking(_)) {
+            fs::write(docs.join("late.txt"), "late").unwrap();
+            fs::write(docs.join("a.txt"), "edited meanwhile").unwrap();
+            control.answer(Decision::Overwrite);
+        }
+    });
+    assert!(matches!(outcome, Outcome::Done { skipped: 1, .. }), "{outcome:?}");
+    assert_eq!(fs::read_to_string(docs.join("late.txt")).unwrap(), "late");
+    assert_eq!(fs::read_to_string(docs.join("a.txt")).unwrap(), "edited meanwhile");
+    assert!(!docs.join("guide.md").exists() && !docs.join("old").exists(), "what is in the archive whole is gone");
+    let after = entries_of(&archive);
+    assert!(after.item("docs/old/b.txt").is_some() && after.item("docs/late.txt").is_none());
+}
+
+#[test]
+fn moving_an_unchanged_folder_in_removes_all_of_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = dir.path().join("site.zip");
+    site_zip(&archive, None);
+    let docs = dir.path().join("docs");
+    fs::create_dir_all(docs.join("empty")).unwrap();
+    fs::write(docs.join("notes.txt"), "notes").unwrap();
+    std::os::unix::fs::symlink("notes.txt", docs.join("link")).unwrap();
+    let request = moving_in(&archive, vec![docs.clone()]);
+    let outcome = rewrite(&Indexes::default(), &request, &Drives::default(), &Control::default(), &mut |_| {});
+    assert!(matches!(outcome, Outcome::Done { skipped: 0, .. }), "{outcome:?}");
+    assert!(!docs.exists());
+}
+
 #[test]
 fn a_file_unpacked_for_the_editor_stays_while_it_is_open() {
     let dir = tempfile::tempdir().unwrap();

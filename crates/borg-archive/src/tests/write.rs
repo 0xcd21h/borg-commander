@@ -12,7 +12,7 @@ use borg_jobs::{Ask, Control, Decision, Event, Outcome};
 use super::{
     HELLO, SECRET, bzip, deflated, gzip, index, on, quick, sample_zip, seven_zip_source, tree, xz, zip_archive,
 };
-use crate::{Archive, Change, Compression, Error, Format, Index, Report, Rewrite, Unpack, Watch};
+use crate::{Archive, Change, Compression, Error, Format, Index, Rewrite, Rewritten, Unpack, Watch};
 
 const NOTES: &str = "new notes";
 const INNER: &str = "inner";
@@ -44,7 +44,7 @@ fn report_on(
     password: Option<&str>,
     change: Change,
     answers: &[Decision],
-) -> (Report<PathBuf>, Vec<Ask>) {
+) -> (Rewritten, Vec<Ask>) {
     let control = Control::default();
     let mut answers = answers.iter();
     let mut asked = Vec::new();
@@ -435,7 +435,7 @@ const GROWTH: usize = 700;
 
 /// Changes the archive on a drive slow enough that Borg asks first, runs `meanwhile` while the
 /// question waits, and then goes ahead.
-fn change_while_asked(path: &Path, change: Change, meanwhile: impl FnOnce()) -> (Report<PathBuf>, Vec<Ask>) {
+fn change_while_asked(path: &Path, change: Change, meanwhile: impl FnOnce()) -> (Rewritten, Vec<Ask>) {
     let control = Control::default();
     let mut meanwhile = Some(meanwhile);
     let mut asked = Vec::new();

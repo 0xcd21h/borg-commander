@@ -21,6 +21,7 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 const ENV_TIMEOUT: &str = "BORG_TEST_TIMEOUT_SECS";
 const QUIET: Duration = Duration::from_millis(250);
 const POLL: Duration = Duration::from_millis(10);
+const ESCAPE_DELIVERY: Duration = Duration::from_millis(50);
 const READ_CHUNK: usize = 64 * 1024;
 const ESC: u8 = 0x1b;
 const SCROLLBACK: usize = 0;
@@ -163,7 +164,7 @@ impl<'a> SessionBuilder<'a> {
             closed: false,
             terminal_replies: self.terminal_replies,
             tty,
-            escape_unread: false,
+            escape_sent: None,
         })
     }
 }
@@ -175,7 +176,7 @@ pub struct Session {
     /// The terminal borg reads, to see whether it has read what was sent.
     tty: Option<PathBuf>,
     /// The last bytes sent ended in an Esc.
-    escape_unread: bool,
+    escape_sent: Option<Instant>,
     output: Receiver<Output>,
     emulator: Emulator,
     palette: Palette,
@@ -212,18 +213,19 @@ impl Session {
         // Read together with what follows, an Esc becomes part of the next key: Esc Esc is one
         // Esc and Esc M is Alt-M. A person's next key comes after borg has read the Esc, so here
         // it waits for that too.
-        if self.escape_unread {
-            self.wait_read()?;
+        if let Some(sent) = self.escape_sent {
+            self.wait_read(sent + ESCAPE_DELIVERY)?;
         }
         let bytes = bytes.as_ref();
         self.writer.write_all(bytes)?;
         self.writer.flush()?;
-        self.escape_unread = bytes.last() == Some(&ESC);
+        self.escape_sent = (bytes.last() == Some(&ESC)).then(Instant::now);
         Ok(self)
     }
 
-    /// Waits until borg has read everything written to its terminal, or has exited.
-    fn wait_read(&mut self) -> Result<()> {
+    /// Waits until borg has read everything written to its terminal, or has exited. Linux hands
+    /// input over a moment after the write, so nothing unread counts only from `delivered` on.
+    fn wait_read(&mut self, delivered: Instant) -> Result<()> {
         let Some(tty) = self.tty.clone() else { return Ok(()) };
         let deadline = Instant::now() + self.timeout;
         // Opened for each look: an open copy would keep the terminal from closing when borg exits.
@@ -231,7 +233,7 @@ impl Session {
             let flags = OFlags::RDONLY | OFlags::NOCTTY | OFlags::NONBLOCK | OFlags::CLOEXEC;
             Ok(rustix::io::ioctl_fionread(rustix::fs::open(&tty, flags, Mode::empty())?)?)
         };
-        while !self.closed && unread().is_ok_and(|bytes| bytes > 0) {
+        while !self.closed && (Instant::now() < delivered || unread().is_ok_and(|bytes| bytes > 0)) {
             if Instant::now() >= deadline {
                 bail!("borg left its input unread for {:?}\n{}", self.timeout, frame(&self.snapshot()));
             }

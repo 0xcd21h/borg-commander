@@ -14,7 +14,8 @@ use borg_drives::{Drives, Work};
 use crate::{
     Ask, Control, Decision, Event, Outcome, Pace, Progress, Spec, Totals,
     control::Stopped,
-    plan::{Item, Kind, Mounts, Root, scan},
+    place::{inside, respelled, same_place},
+    plan::{Item, Kind, Mounts, Root, Seen, scan},
 };
 
 const CHUNK: u64 = 4 * 1024 * 1024;
@@ -123,33 +124,23 @@ struct Job<'a> {
     current: PathBuf,
     reported: Option<Instant>,
     anchor: Option<Anchor>,
-    durable: bool,
+    moving: bool,
     touched: BTreeSet<PathBuf>,
 }
 
 pub fn run(spec: &Spec, drives: &Drives, control: &Control, emit: &mut dyn FnMut(Event)) -> Outcome {
-    let mut job = Job {
-        drives,
-        control,
-        emit,
-        done: Totals::default(),
-        total: Totals::default(),
-        skipped: 0,
-        overwrite: Sticky::Ask,
-        errors: Sticky::Ask,
-        current: PathBuf::new(),
-        reported: None,
-        anchor: None,
-        durable: matches!(spec, Spec::Move { .. }),
-        touched: BTreeSet::new(),
-    };
-    let outcome = match job.execute(spec) {
-        Ok(()) => Outcome::Done { done: job.done, skipped: job.skipped },
-        Err(Halt::Stopped) => Outcome::Cancelled { done: job.done },
-        Err(Halt::Failed(message)) => Outcome::Failed(message),
-    };
+    let mut job = Job::new(drives, control, emit);
+    job.moving = matches!(spec, Spec::Move { .. });
+    let ended = job.execute(spec);
+    let outcome = job.outcome(ended);
     (job.emit)(Event::Finished(outcome.clone()));
     outcome
+}
+
+pub fn clear(seen: &[Seen], drives: &Drives, control: &Control, emit: &mut dyn FnMut(Event)) -> Outcome {
+    let mut job = Job::new(drives, control, emit);
+    let ended = job.clear(seen);
+    job.outcome(ended)
 }
 
 /// What a copy, or a move to another drive, reads and writes; a delete or a move on one drive
@@ -227,7 +218,56 @@ fn modified(path: &Path) -> Option<std::time::SystemTime> {
     fs::symlink_metadata(path).and_then(|meta| meta.modified()).ok()
 }
 
+impl<'j> Job<'j> {
+    fn new(drives: &'j Drives, control: &'j Control, emit: &'j mut dyn FnMut(Event)) -> Self {
+        Self {
+            drives,
+            control,
+            emit,
+            done: Totals::default(),
+            total: Totals::default(),
+            skipped: 0,
+            overwrite: Sticky::Ask,
+            errors: Sticky::Ask,
+            current: PathBuf::new(),
+            reported: None,
+            anchor: None,
+            moving: false,
+            touched: BTreeSet::new(),
+        }
+    }
+}
+
 impl Job<'_> {
+    fn outcome(&self, ended: Result<(), Halt>) -> Outcome {
+        match ended {
+            Ok(()) => Outcome::Done { done: self.done, skipped: self.skipped },
+            Err(Halt::Stopped) => Outcome::Cancelled { done: self.done },
+            Err(Halt::Failed(message)) => Outcome::Failed(message),
+        }
+    }
+
+    fn clear(&mut self, seen: &[Seen]) -> Result<(), Halt> {
+        self.total = seen.iter().map(|seen| seen.item.totals()).fold(Totals::default(), Totals::add);
+        for seen in seen.iter().rev() {
+            self.control.checkpoint()?;
+            self.current = seen.path().to_path_buf();
+            let mut removed = false;
+            let settled = self.retrying(&seen.item, |_| {
+                removed = seen.removed()?;
+                Ok(())
+            })?;
+            if removed {
+                self.done = self.done.add(seen.item.totals());
+                self.report(false);
+            } else if settled {
+                self.skip(&seen.item);
+            }
+        }
+        self.report(true);
+        Ok(())
+    }
+
     fn execute(&mut self, spec: &Spec) -> Result<(), Halt> {
         let mounts = if matches!(spec, Spec::Copy { .. }) { Mounts::Cross } else { Mounts::Stop };
         let roots = self.scan(spec.sources(), mounts)?;
@@ -248,6 +288,9 @@ impl Job<'_> {
             match spec {
                 Spec::Copy { target, optimize_hdd, .. } => {
                     self.copy_root(root, &destination(root, target, single), *optimize_hdd, &mut batch)?;
+                }
+                Spec::Move { target, .. } if single && respelled(&root.source, target) => {
+                    self.move_root(root, target)?
                 }
                 Spec::Move { target, .. } => self.move_root(root, &destination(root, target, single))?,
                 Spec::Delete { .. } => self.delete_root(root, true)?,
@@ -357,7 +400,7 @@ impl Job<'_> {
     }
 
     fn touch(&mut self, written: &Path) {
-        if let Some(dir) = written.parent().filter(|_| self.durable) {
+        if let Some(dir) = written.parent().filter(|_| self.moving) {
             self.touched.insert(dir.to_path_buf());
         }
     }
@@ -385,6 +428,9 @@ impl Job<'_> {
         loop {
             if !exists(&dest) {
                 return Ok(Some(dest));
+            }
+            if self.moving && same_place(&item.source, &dest) {
+                return Ok(None);
             }
             match self.overwrite {
                 Sticky::Always => return Ok(Some(dest)),
@@ -426,8 +472,8 @@ impl Job<'_> {
     ) -> Result<bool, Halt> {
         let dest_root = if dest_root == root.source { unique(dest_root) } else { dest_root.to_path_buf() };
         let is_dir = root.items.first().is_some_and(|item| item.kind == Kind::Dir);
-        if is_dir && dest_root.starts_with(&root.source) {
-            return Err(Halt::Failed(format!("{}: {}", root.source.display(), borg_i18n::tr!(copy_into_itself))));
+        if is_dir {
+            refuse_inside(root, &dest_root)?;
         }
 
         let mut complete = true;
@@ -578,10 +624,10 @@ impl Job<'_> {
             Some(bytes) => self.write_buffered(bytes, &temporary),
             None => self.stream(item, &temporary),
         };
-        let durable = self.durable;
+        let moving = self.moving;
         let result = copied.and_then(|file| {
             finish_file(item, &file);
-            if durable {
+            if moving {
                 rustix::fs::fsync(&file).map_err(io::Error::from)?;
             }
             fs::rename(&temporary, dest).map_err(Fault::Io)
@@ -634,7 +680,8 @@ impl Job<'_> {
     }
 
     fn move_root(&mut self, root: &Root, dest: &Path) -> Result<(), Halt> {
-        if dest == root.source {
+        let renamed = respelled(&root.source, dest);
+        if !renamed && same_place(&root.source, dest) {
             self.done = self.done.add(root.totals());
             return Ok(());
         }
@@ -643,11 +690,14 @@ impl Job<'_> {
             self.skip(first);
             return Ok(());
         }
+        if first.kind == Kind::Dir {
+            refuse_inside(root, dest)?;
+        }
         let same_device = dest
             .parent()
             .and_then(|parent| fs::metadata(parent).ok())
             .is_some_and(|meta| std::os::unix::fs::MetadataExt::dev(&meta) == first.device);
-        if same_device && !exists(dest) {
+        if same_device && (renamed || !exists(dest)) {
             self.current = root.source.clone();
             let moved = self.retrying(first, |job| {
                 job.guard()?;
@@ -706,6 +756,13 @@ fn flush_drive(dir: &Path) -> io::Result<()> {
 
 #[cfg(not(target_vendor = "apple"))]
 fn flush_drive(_: &Path) -> io::Result<()> {
+    Ok(())
+}
+
+fn refuse_inside(root: &Root, dest: &Path) -> Result<(), Halt> {
+    if inside(dest, &root.source) {
+        return Err(Halt::Failed(format!("{}: {}", root.source.display(), borg_i18n::tr!(copy_into_itself))));
+    }
     Ok(())
 }
 

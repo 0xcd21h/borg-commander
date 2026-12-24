@@ -36,6 +36,13 @@ impl<P> Report<P> {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct Rewritten {
+    pub outcome: borg_jobs::Outcome,
+    pub kept: Vec<PathBuf>,
+    pub taken: Vec<borg_jobs::Seen>,
+}
+
 /// A program that reads RAR archives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolKind {
